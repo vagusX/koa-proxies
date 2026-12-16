@@ -143,7 +143,9 @@ dependency combination.
 
 Runtime tests use local HTTP fixtures and run on Node 12, 14, 16, 18, 20, 22 and
 24 in CI. Older versions remain compatibility checks, not security-support
-recommendations. Coverage is saved as a `coverage` artifact in the
+recommendations. `npm test` fails if statement, branch, function, or line
+coverage of `index.js` drops below 100%. Coverage is saved as a `coverage`
+artifact in the
 [CI run](https://github.com/vagusX/koa-proxies/actions/workflows/node.js.yml).
 
 Koa 3.0.1 runtime tests, Koa 3 type declaration checks and the TypeScript sample
