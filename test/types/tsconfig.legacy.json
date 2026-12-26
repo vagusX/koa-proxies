@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "paths": {
+      "http-proxy": ["node_modules/@types/http-proxy"],
       "koa": ["node_modules/koa-legacy"]
     }
   }

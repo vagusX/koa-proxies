@@ -20,6 +20,39 @@ $ npm install koa-proxies --save
 
 ## Options
 
+Pass an absolute HTTP(S) URL as shorthand for `{ target: url }`, or use an
+options object to configure the underlying `http-proxy` request.
+
+```js
+app.use(proxy('/assets', 'https://static.example.com'))
+```
+
+The options callback may return a URL, an options object, or `false` to pass
+control to the next middleware. It may also return a promise of any of these.
+Koa receives rejected lookups and invalid configuration as errors.
+
+```js
+app.use(proxy('/api/:service', async ({ service }, ctx) => {
+  const target = await lookupService(service)
+  if (!target) return false
+  return {
+    target,
+    changeOrigin: true,
+    proxyTimeout: 5000,
+    rewrite: path => path.replace(/^\/api/, ''),
+    events: {
+      proxyReq (outgoing) {
+        outgoing.setHeader('x-request-id', ctx.state.requestId)
+      }
+    }
+  }
+}))
+```
+
+Here `lookupService` resolves trusted backend URLs, and earlier middleware sets
+`ctx.state.requestId`. Only the options callback is awaited. Keep `rewrite`,
+logging and event handlers synchronous.
+
 ### http-proxy events
 
 ```js
@@ -30,13 +63,28 @@ options.events = {
 }
 ```
 
+Each request uses the events returned for that request. An error handler can
+send its own response with `res.writeHead(...).end(...)`. Otherwise the proxy
+uses these status codes when it can still send headers.
+
+| Failure | Status |
+| --- | --- |
+| Upstream timeout, including `proxyTimeout` | 504 |
+| Connection refused | 503 |
+| DNS lookup failure, unreachable host, broken pipe or upstream reset | 502 |
+| Other proxy errors | 500 |
+
+An incomplete upstream body terminates the downstream stream if headers have
+already been sent. A response that has not started can still return a 502.
+The proxy streams responses directly to `ctx.res`.
+
 ### log option
 ```js
 // enable log
 options.logs = true; // or false
 
 // custom log function
-options.logs = (ctx, target) {
+options.logs = (ctx, target) => {
   console.log('%s - %s %s proxy to -> %s', new Date().toISOString(), ctx.req.method, ctx.req.oldPath, new URL(ctx.req.url, target))
 }
 ```
@@ -95,6 +143,11 @@ proxy<{ userId: string }, { tenant: string }>('/api', (params, ctx) => ({
   logs: ctx => console.log(ctx.state.userId)
 }))
 ```
+
+The options interface extends `http-proxy`'s `ServerOptions` and requires a
+string target. The `rewrite(path, ctx)` callback receives the same typed context.
+The underlying proxy server is available as `proxy.proxy`. If TypeScript widens
+an async bypass result to `boolean`, use `return false as const`.
 
 These types describe fields provided by your application; they do not create or
 validate those fields at runtime. Existing calls without type arguments and

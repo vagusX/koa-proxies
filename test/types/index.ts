@@ -72,3 +72,50 @@ const typedFunction: proxy.IKoaProxiesOptionsFunc<TypedContext> = () => false;
 const typedOptions: proxy.IKoaProxiesOptions<TypedContext> = typedBase;
 proxy<State, Context>('/api', typedOptions);
 proxy<State, Context>('/api', typedFunction);
+
+import { PassThrough } from 'stream';
+import Server = require('http-proxy');
+
+const server: Server = proxy.proxy;
+proxy('/api', 'http://localhost:8000');
+proxy('/api', () => 'http://localhost:8000');
+proxy<State, Context>('/api', {
+  target: 'https://example.com',
+  proxyTimeout: 2000,
+  timeout: 5000,
+  xfwd: true,
+  secure: true,
+  ignorePath: false,
+  prependPath: true,
+  buffer: new PassThrough(),
+  cookieDomainRewrite: { '*': '' },
+  selfHandleResponse: false,
+  rewrite: (path, ctx) => {
+    // @ts-expect-error The custom context is available in rewrite.
+    ctx.tenant.toFixed(2);
+    return '/' + ctx.state.userId + path;
+  },
+  events: {
+    proxyReq: (outgoing, req, res, options) => {
+      const timeout: number | undefined = options.proxyTimeout;
+    }
+  }
+});
+// @ts-expect-error Native http-proxy option types are enforced.
+proxy('/api', { target: 'http://localhost:8000', proxyTimeout: '1s' });
+// @ts-expect-error Native options must not make the target optional.
+proxy('/api', { changeOrigin: true });
+
+proxy('/api', async () => false as const);
+proxy('/api', async () => 'http://localhost:8000');
+proxy<State, Context>('/api/:id', async (params, ctx) => {
+  if (ctx.tenant === 'local') return false;
+  return {
+    target: 'https://example.com/' + params.id,
+    rewrite: (path, context) => '/' + context.state.userId + path
+  };
+});
+// @ts-expect-error Async callbacks must resolve to valid options or false.
+proxy('/api', async () => 42);
+// @ts-expect-error Only false bypasses the proxy.
+proxy('/api', async () => true);
