@@ -70,4 +70,24 @@ describe('proxy request lifecycle', () => {
     await assert.rejects(request(server, '/partial'), /aborted|socket hang up|ECONNRESET/i)
     sinon.assert.calledOnce(error)
   })
+
+  it('accepts static and dynamic string targets and structured targets', async () => {
+    server = await startServer(
+      proxy('/static', target),
+      proxy('/dynamic', () => target),
+      proxy('/object', { target: { host: '127.0.0.1', port: upstream.address().port } })
+    )
+    for (const path of ['/static', '/dynamic', '/object']) {
+      assert.strictEqual((await request(server, path)).body, 'none')
+    }
+  })
+
+  it('rejects invalid options from a callback before proxying', async () => {
+    const web = sinon.stub(proxy.proxy, 'web')
+    for (const value of [null, {}, '', 'ftp://example.com', 'http://[', { target: {} }, { target, forward: '' }]) {
+      const middleware = proxy('/bad', () => value)
+      await assert.rejects(async () => middleware({ path: '/bad' }), TypeError)
+    }
+    sinon.assert.notCalled(web)
+  })
 })

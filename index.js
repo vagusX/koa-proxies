@@ -43,6 +43,35 @@ proxy.on('proxyRes', (upstream, req, res) => {
   dispatch('proxyRes', upstream, req, res)
 })
 
+function validTarget (target) {
+  if (typeof target === 'string') {
+    if (!/^https?:\/\/[^/\s]/i.test(target)) return false
+    try {
+      return Boolean(new URL(target).hostname)
+    } catch (err) {
+      return false
+    }
+  }
+  // Preserve http-proxy's structured targets, including Unix sockets.
+  return target && typeof target === 'object' &&
+    (target.hostname || target.host || target.socketPath) &&
+    (!target.protocol || ['http:', 'https:'].includes(target.protocol))
+}
+
+function normalizeOptions (options) {
+  const opts = typeof options === 'string' ? { target: options } : options
+  if (!opts || typeof opts !== 'object' ||
+    (opts.target === undefined && opts.forward === undefined)) {
+    throw new TypeError('koa-proxies requires a target or forward destination')
+  }
+  for (const key of ['target', 'forward']) {
+    if (opts[key] !== undefined && !validTarget(opts[key])) {
+      throw new TypeError(`Invalid koa-proxies ${key}. Expected an HTTP(S) URL or target object`)
+    }
+  }
+  return opts
+}
+
 /**
  * Koa Http Proxy Middleware
  */
@@ -53,16 +82,10 @@ module.exports = (path, options) => {
     const params = match(ctx.path)
     if (!params) return next()
 
-    let opts
-    if (typeof options === 'function') {
-      opts = options.call(options, params, ctx)
-      if (opts === false) {
-        return next()
-      }
-    } else {
-      opts = Object.assign({}, options)
-    }
-
+    const dynamic = typeof options === 'function'
+    const result = dynamic ? options.call(options, params, ctx) : options
+    if (dynamic && result === false) return next()
+    const opts = normalizeOptions(result)
     const { logs, rewrite, events, ...httpProxyOpts } = opts
 
     return new Promise((resolve, reject) => {
@@ -73,7 +96,7 @@ module.exports = (path, options) => {
       }
 
       if (logs) {
-        typeof logs === 'function' ? logs(ctx, opts.target) : logger(ctx, httpProxyOpts)
+        typeof logs === 'function' ? logs(ctx, opts.target || opts.forward) : logger(ctx, httpProxyOpts)
       }
 
       const { req, res } = ctx
@@ -142,12 +165,13 @@ function logger (ctx, httpProxyOpts) {
   const outgoing = {}
   let dest
   try {
+    const target = httpProxyOpts.target || httpProxyOpts.forward
     // eslint-disable-next-line node/no-deprecated-api
-    const httpProxyOpts2 = { ...httpProxyOpts, target: url.parse(httpProxyOpts.target || '') }
+    const httpProxyOpts2 = { ...httpProxyOpts, target: typeof target === 'string' ? url.parse(target) : target }
     httpProxyCommonUtil.setupOutgoing(outgoing, httpProxyOpts2, ctx.req)
     dest = new URL('', `${httpProxyOpts2.target.protocol}//${outgoing.host}${outgoing.path}`)
   } catch (err) {
     console.error('Error occurs when logging. Please check if target is a valid URL.')
   }
-  console.log('%s - %s %s proxy to -> %s', new Date().toISOString(), ctx.req.method, ctx.req.oldPath, `${dest || httpProxyOpts.target}`)
+  console.log('%s - %s %s proxy to -> %s', new Date().toISOString(), ctx.req.method, ctx.req.oldPath, `${dest || httpProxyOpts.target || httpProxyOpts.forward}`)
 }
