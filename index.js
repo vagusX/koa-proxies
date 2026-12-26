@@ -5,7 +5,6 @@ const { URL } = require('url')
 const HttpProxy = require('http-proxy')
 const httpProxyCommonUtil = require('http-proxy/lib/http-proxy/common')
 const pathMatch = require('path-match')
-const { v4: uuidv4 } = require('uuid')
 const url = require('url')
 
 /**
@@ -20,34 +19,22 @@ const route = pathMatch({
   end: false
 })
 
-const REQUEST_IDENTIFIER = '__KOA_PROXIES_MIDDLEWARE_ID__'
+// One listener per event, with callbacks scoped to the incoming request.
+const requests = new WeakMap()
 
-const proxyEventHandlers = {}
-
-function setupProxyEventHandler (event) {
-  if (['error', 'proxyReq', 'proxyRes'].indexOf(event) < 0) {
-    return
-  }
-
-  proxyEventHandlers[event] = new Map()
-
-  proxy.on(event, (...args) => {
-    const req = args[1]
-    const eventHandler = proxyEventHandlers[event].get(req[REQUEST_IDENTIFIER])
-    if (typeof eventHandler === 'function') {
-      eventHandler(...args)
-    }
-  })
-
-  return proxyEventHandlers[event]
+function dispatch (event, ...args) {
+  const state = requests.get(args[1])
+  const handler = state && state.events && state.events[event]
+  if (typeof handler === 'function') handler(...args)
 }
+
+proxy.on('proxyReq', (...args) => dispatch('proxyReq', ...args))
+proxy.on('proxyRes', (...args) => dispatch('proxyRes', ...args))
 
 /**
  * Koa Http Proxy Middleware
  */
 module.exports = (path, options) => {
-  const middlewareId = uuidv4()
-
   return (ctx, next) => {
     // create a match function
     const match = route(path)
@@ -77,38 +64,23 @@ module.exports = (path, options) => {
         typeof logs === 'function' ? logs(ctx, opts.target) : logger(ctx, httpProxyOpts)
       }
 
-      if (events && typeof events === 'object') {
-        ctx.req[REQUEST_IDENTIFIER] = middlewareId
-
-        Object
-          .entries(events)
-          .forEach(([event, handler]) => {
-            const eventHandler = proxyEventHandlers[event] == null
-              ? setupProxyEventHandler(event)
-              : proxyEventHandlers[event]
-
-            if (typeof eventHandler === 'object' && !eventHandler.has(middlewareId)) {
-              eventHandler.set(middlewareId, handler)
-            }
-          })
-      }
+      requests.set(ctx.req, { events })
 
       // Let the promise be solved correctly after the proxy.web.
       // The solution comes from https://github.com/nodejitsu/node-http-proxy/issues/951#issuecomment-179904134
-      ctx.res.on('close', () => {
+      ctx.res.once('close', () => {
+        requests.delete(ctx.req)
         reject(new Error(`Http response closed while proxying ${ctx.req.oldPath}`))
       })
 
-      ctx.res.on('finish', () => {
+      ctx.res.once('finish', () => {
+        requests.delete(ctx.req)
         resolve()
       })
 
       proxy.web(ctx.req, ctx.res, httpProxyOpts, (e, ...args) => {
-        const errorHandler = proxyEventHandlers.error && proxyEventHandlers.error.get(ctx.req[REQUEST_IDENTIFIER])
-
-        if (typeof errorHandler === 'function') {
-          errorHandler(e, ...args) // If this error handler sends the headers, the ctx.status setter below is ignored
-        }
+        dispatch('error', e, ctx.req, ctx.res, ...args.slice(2))
+        requests.delete(ctx.req)
 
         const status = {
           ECONNREFUSED: 503,
