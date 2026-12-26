@@ -8,6 +8,12 @@ describe('proxy request lifecycle', () => {
 
   beforeEach(async () => {
     upstream = await startServer(ctx => {
+      if (ctx.path === '/partial' || ctx.path === '/empty') {
+        ctx.respond = false
+        ctx.res.writeHead(200, { 'content-length': '100', 'content-encoding': 'gzip' })
+        ctx.res.end(ctx.path === '/partial' ? 'partial' : '')
+        return
+      }
       ctx.body = ctx.get('x-id') || 'none'
     })
     target = `http://127.0.0.1:${upstream.address().port}`
@@ -47,5 +53,21 @@ describe('proxy request lifecycle', () => {
     for (const id of ['first', 'second']) {
       assert.strictEqual((await request(server, '/users/' + id)).body, id)
     }
+  })
+
+  it('returns a clean 502 if upstream closes before sending any body', async () => {
+    const error = sinon.spy()
+    server = await startServer(proxy('/empty', { target, events: { error } }))
+    const result = await request(server, '/empty')
+    assert.strictEqual(result.status, 502)
+    assert.strictEqual(result.headers['content-encoding'], undefined)
+    sinon.assert.calledOnce(error)
+  })
+
+  it('terminates a truncated stream and reports the error only once', async () => {
+    const error = sinon.spy()
+    server = await startServer(proxy('/partial', { target, events: { error } }))
+    await assert.rejects(request(server, '/partial'), /aborted|socket hang up|ECONNRESET/i)
+    sinon.assert.calledOnce(error)
   })
 })

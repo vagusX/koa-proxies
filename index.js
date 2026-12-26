@@ -29,7 +29,19 @@ function dispatch (event, ...args) {
 }
 
 proxy.on('proxyReq', (...args) => dispatch('proxyReq', ...args))
-proxy.on('proxyRes', (...args) => dispatch('proxyRes', ...args))
+proxy.on('proxyRes', (upstream, req, res) => {
+  const state = requests.get(req)
+  if (!state) return
+  state.upstream = upstream
+  upstream.once('aborted', () => {
+    const error = new Error('Upstream response aborted')
+    error.code = 'ECONNRESET'
+    state.fail(error, 502)
+  })
+  // Node can emit both aborted and error for the same truncated response.
+  upstream.once('error', error => state.fail(error, 502))
+  dispatch('proxyRes', upstream, req, res)
+})
 
 /**
  * Koa Http Proxy Middleware
@@ -64,31 +76,60 @@ module.exports = (path, options) => {
         typeof logs === 'function' ? logs(ctx, opts.target) : logger(ctx, httpProxyOpts)
       }
 
-      requests.set(ctx.req, { events })
+      const { req, res } = ctx
+      const state = { events, fail }
+      requests.set(req, state)
 
-      // Let the promise be solved correctly after the proxy.web.
-      // The solution comes from https://github.com/nodejitsu/node-http-proxy/issues/951#issuecomment-179904134
-      ctx.res.once('close', () => {
-        requests.delete(ctx.req)
-        reject(new Error(`Http response closed while proxying ${ctx.req.oldPath}`))
-      })
+      function cleanup () {
+        requests.delete(req)
+        res.removeListener('close', onClose)
+        res.removeListener('finish', onFinish)
+      }
 
-      ctx.res.once('finish', () => {
-        requests.delete(ctx.req)
+      function onClose () {
+        cleanup()
+        reject(new Error(`Http response closed while proxying ${req.oldPath}`))
+      }
+
+      function onFinish () {
+        cleanup()
         resolve()
-      })
+      }
 
-      proxy.web(ctx.req, ctx.res, httpProxyOpts, (e, ...args) => {
-        dispatch('error', e, ctx.req, ctx.res, ...args.slice(2))
-        requests.delete(ctx.req)
+      function fail (error, status, target) {
+        if (!requests.has(req)) return
+        const upstream = state.upstream
+        cleanup()
+        try {
+          if (upstream) {
+            upstream.unpipe(res)
+            // Discard headers copied from a response we cannot deliver.
+            if (!res.headersSent && !httpProxyOpts.selfHandleResponse) {
+              for (const name of Object.keys(upstream.headers)) res.removeHeader(name)
+            }
+          }
+          if (events && typeof events.error === 'function') {
+            events.error(error, req, res, target)
+          }
+          if (!res.headersSent) ctx.status = status
+          else if (!res.writableEnded) res.destroy()
+          resolve()
+        } catch (err) {
+          reject(err)
+        }
+      }
 
-        const status = {
-          ECONNREFUSED: 503,
-          ETIMEOUT: 504
-        }[e.code]
-        ctx.status = status || 500
-        resolve()
-      })
+      res.once('close', onClose)
+      res.once('finish', onFinish)
+      try {
+        proxy.web(req, res, httpProxyOpts, (error, request, response, target) => {
+          const status = { ECONNREFUSED: 503, ETIMEOUT: 504 }[error.code]
+          fail(error, status || 500, target)
+        })
+      } catch (error) {
+        cleanup()
+        reject(error)
+      }
     })
   }
 }
