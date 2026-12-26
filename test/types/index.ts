@@ -119,3 +119,21 @@ proxy<State, Context>('/api/:id', async (params, ctx) => {
 proxy('/api', async () => 42);
 // @ts-expect-error Only false bypasses the proxy.
 proxy('/api', async () => true);
+
+import { createServer } from 'http';
+const wsRoute = proxy('/socket', {
+  target: 'ws://localhost:9090',
+  ws: true,
+  events: {
+    proxyReqWs: (outgoing, req, socket, options, head) => {
+      outgoing.setHeader('x-client', req.headers.host || '');
+      const size: number = head.length;
+    },
+    wsError: (error, req, socket) => socket.destroy(error)
+  }
+});
+const httpServer = createServer(typedApp.callback());
+httpServer.on('upgrade', wsRoute.upgrade);
+httpServer.on('upgrade', proxy.upgrade(typedApp, wsRoute, typedMiddleware));
+// @ts-expect-error Ordinary Koa middleware does not handle upgrades.
+proxy.upgrade(typedApp, middleware);

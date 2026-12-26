@@ -14,7 +14,7 @@
     "test": "nyc mocha",
     "coverage": "nyc report --reporter=lcov --reporter=html",
     "ci": "npm run lint && npm test && npm run coverage",
-    "lint": "eslint index.js test/",
+    "lint": "eslint index.js upgrade.js test/",
     "version": "standard-version",
     "pub": "npm run version && npm publish",
     "test:types": "npm --prefix test/types test"
@@ -58,7 +58,8 @@
     "mocha": "^8.2.1",
     "nyc": "^15.1.0",
     "sinon": "^9.2.1",
-    "standard-version": "^9.3.2"
+    "standard-version": "^9.3.2",
+    "ws": "^8.23.4"
   },
   "dependencies": {
     "@types/http-proxy": "^1.17.17",
