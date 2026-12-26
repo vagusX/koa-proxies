@@ -106,7 +106,7 @@ proxy('/api', { target: 'http://localhost:8000', proxyTimeout: '1s' });
 // @ts-expect-error Native options must not make the target optional.
 proxy('/api', { changeOrigin: true });
 
-proxy('/api', async () => false);
+proxy('/api', async () => false as const);
 proxy('/api', async () => 'http://localhost:8000');
 proxy<State, Context>('/api/:id', async (params, ctx) => {
   if (ctx.tenant === 'local') return false;
@@ -117,3 +117,5 @@ proxy<State, Context>('/api/:id', async (params, ctx) => {
 });
 // @ts-expect-error Async callbacks must resolve to valid options or false.
 proxy('/api', async () => 42);
+// @ts-expect-error Only false bypasses the proxy.
+proxy('/api', async () => true);

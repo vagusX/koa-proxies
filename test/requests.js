@@ -48,7 +48,12 @@ describe('proxy request lifecycle', () => {
     })
     server = await startServer(proxy('/users/:id', ({ id }) => ({
       target,
-      events: { error: (err, req, res) => res.writeHead(502).end(id) }
+      events: {
+        error (err, req, res) {
+          assert.strictEqual(err.message, 'failed')
+          res.writeHead(502).end(id)
+        }
+      }
     })))
     for (const id of ['first', 'second']) {
       assert.strictEqual((await request(server, '/users/' + id)).body, id)
