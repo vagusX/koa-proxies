@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## Unreleased
+
+* Match global and sticky regular expressions independently for every request without changing the caller's `lastIndex`.
+
 ## [0.13.0](https://github.com/vagusX/koa-proxies/compare/v0.12.6...v0.13.0) (2026-12-26)
 
 ### Features
