@@ -61,6 +61,7 @@
     "standard-version": "^9.3.2"
   },
   "dependencies": {
+    "@types/http-proxy": "^1.17.17",
     "http-proxy": "^1.18.1",
     "path-match": "^1.2.4"
   },

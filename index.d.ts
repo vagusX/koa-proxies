@@ -1,5 +1,6 @@
 import { IncomingMessage, ServerResponse, ClientRequest } from 'http';
 import * as Koa from 'koa';
+import Server = require('http-proxy');
 
 // Preserve inference for existing options before considering the generic overload.
 declare function KoaProxies(path: string | RegExp | (string | RegExp)[], options: KoaProxies.IKoaProxiesOptions): Koa.Middleware;
@@ -9,23 +10,22 @@ declare function KoaProxies<StateT = Koa.DefaultState, ContextT = Koa.DefaultCon
 ): Koa.Middleware<StateT, ContextT>;
 
 declare namespace KoaProxies {
-  interface IBaseKoaProxiesOptions<FullContextT = Koa.Context> {
+  const proxy: Server;
+
+  interface IBaseKoaProxiesOptions<FullContextT = Koa.Context> extends Server.ServerOptions {
     target: string;
-    changeOrigin?: boolean;
     logs?: boolean | ((ctx: FullContextT, target: string) => void);
-    agent?: any;
-    headers?: {[key: string]: string};
-    rewrite?: (path: string) => string;
+    rewrite?: (path: string, ctx: FullContextT) => string;
     events?: {
       error?: (error: any, req: IncomingMessage, res: ServerResponse) => void;
-      proxyReq?: (proxyReq: ClientRequest, req: IncomingMessage, res: ServerResponse) => void;
+      proxyReq?: (proxyReq: ClientRequest, req: IncomingMessage, res: ServerResponse, options: Server.ServerOptions) => void;
       proxyRes?: (proxyRes: IncomingMessage, req: IncomingMessage, res: ServerResponse) => void;
     }
   }
 
   type IKoaProxiesOptionsFunc<FullContextT = Koa.Context> = (
     params: { [key: string]: string }, ctx: FullContextT
-  ) => IBaseKoaProxiesOptions<FullContextT> | false;
+  ) => IBaseKoaProxiesOptions<FullContextT> | string | false;
 
   type IKoaProxiesOptions<FullContextT = Koa.Context> = string | IBaseKoaProxiesOptions<FullContextT> | IKoaProxiesOptionsFunc<FullContextT>;
 }
