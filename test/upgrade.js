@@ -158,6 +158,25 @@ describe('WebSocket upgrades', () => {
     assert.strictEqual(wsError.firstCall.args[0].message, 'failed to prepare handshake')
   })
 
+  it('closes the socket when the error handler itself throws', async () => {
+    const wsError = sinon.stub().throws(new Error('error handler failed'))
+    const route = proxy('/', {
+      ws: true,
+      target,
+      rewrite () { throw new Error('rewrite failed') },
+      events: { wsError }
+    })
+    const socket = new PassThrough()
+    const req = new http.IncomingMessage(socket)
+    req.url = '/'
+    req.method = 'GET'
+    req.headers.upgrade = 'websocket'
+    await route.upgrade(req, socket, Buffer.alloc(0))
+    sinon.assert.calledOnce(wsError)
+    assert.strictEqual(wsError.firstCall.args[0].message, 'rewrite failed')
+    assert.strictEqual(socket.destroyed, true)
+  })
+
   it('rejects unrelated protocols and invalid dispatcher entries', async () => {
     assert.throws(() => proxy.upgrade(new Koa(), () => {}), TypeError)
     const route = proxy('/', { target, ws: true })
