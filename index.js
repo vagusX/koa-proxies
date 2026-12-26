@@ -196,7 +196,9 @@ function logger (ctx, httpProxyOpts) {
     // eslint-disable-next-line node/no-deprecated-api
     const httpProxyOpts2 = { ...httpProxyOpts, target: typeof target === 'string' ? url.parse(target) : target }
     httpProxyCommonUtil.setupOutgoing(outgoing, httpProxyOpts2, ctx.req)
-    dest = new URL('', `${httpProxyOpts2.target.protocol}//${outgoing.host}${outgoing.path}`)
+    dest = outgoing.socketPath
+      ? `unix:${outgoing.socketPath}:${outgoing.path}`
+      : new URL('', `${httpProxyOpts2.target.protocol || 'http:'}//${outgoing.host || outgoing.hostname}${outgoing.path}`)
   } catch (err) {
     console.error('Error occurs when logging. Please check if target is a valid URL.')
   }

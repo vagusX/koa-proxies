@@ -1,4 +1,5 @@
 const assert = require('assert')
+const { EventEmitter } = require('events')
 const sinon = require('sinon')
 const proxy = require('..')
 const { startServer, closeServer, request } = require('./util')
@@ -158,5 +159,48 @@ describe('proxy request lifecycle', () => {
     ctx.res.destroyed = true
     await pending
     sinon.assert.notCalled(web)
+  })
+
+  it('cleans up response listeners after close, setup errors and throwing error callbacks', async () => {
+    const web = sinon.stub(proxy.proxy, 'web')
+    web.onFirstCall().callsFake((req, res) => { res.emit('close') })
+    web.onSecondCall().throws(new Error('setup failed'))
+    web.onThirdCall().callsFake((req, res, opts, cb) => cb(new Error('upstream failed')))
+    const middleware = proxy('/test', {
+      target,
+      rewrite: () => '/rewritten',
+      events: { error: cause => { throw new Error('handler saw ' + cause.message) } }
+    })
+    for (const expected of [/closed while proxying \/test/, /setup failed/, /handler saw upstream failed/]) {
+      const res = new EventEmitter()
+      await assert.rejects(middleware({ path: '/test', req: { url: '/test' }, res }), expected)
+      assert.strictEqual(res.listenerCount('close'), 0)
+      assert.strictEqual(res.listenerCount('finish'), 0)
+    }
+  })
+
+  it('preserves forward-only options and logs socket targets', async () => {
+    const log = sinon.stub(console, 'log')
+    const forward = { socketPath: '/tmp/test.sock' }
+    const web = sinon.stub(proxy.proxy, 'web').callsFake((req, res) => res.end())
+    server = await startServer(proxy('/', { forward, logs: true }))
+    await request(server, '/test')
+    sinon.assert.calledOnce(web)
+    assert.strictEqual(web.firstCall.args[2].forward, forward)
+    sinon.assert.calledOnce(log)
+    assert.strictEqual(log.firstCall.args[4], 'unix:/tmp/test.sock:/test')
+  })
+
+  it('still forwards when building a log entry fails', async () => {
+    const common = require('http-proxy/lib/http-proxy/common')
+    sinon.stub(common, 'setupOutgoing').throws(new Error('logging failed'))
+    const warning = sinon.stub(console, 'error')
+    const log = sinon.stub(console, 'log')
+    const web = sinon.stub(proxy.proxy, 'web').callsFake((req, res) => res.end())
+    server = await startServer(proxy('/', { target, logs: true }))
+    await request(server, '/test')
+    sinon.assert.calledOnce(web)
+    sinon.assert.calledOnce(warning)
+    assert.strictEqual(log.firstCall.args[4], target)
   })
 })
