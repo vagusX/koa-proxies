@@ -25,6 +25,30 @@ describe('proxy request lifecycle', () => {
     await Promise.all([closeServer(server), closeServer(upstream)])
   })
 
+  it('matches global regexes consistently without changing caller state', async () => {
+    const pattern = /^\/api\/(\w+)$/gi
+    pattern.lastIndex = 3
+    server = await startServer(proxy(pattern, params => ({
+      target, headers: { 'x-id': params[0] }
+    })))
+    for (const id of ['one', 'two', 'three']) {
+      assert.strictEqual((await request(server, '/API/' + id)).body, id)
+    }
+    assert.strictEqual((await request(server, '/other')).status, 404)
+    const results = await Promise.all(['a', 'b', 'c'].map(id => request(server, '/api/' + id)))
+    assert.deepStrictEqual(results.map(result => result.body), ['a', 'b', 'c'])
+    assert.strictEqual(pattern.lastIndex, 3)
+  })
+
+  it('keeps sticky matches anchored at the start of every path', async () => {
+    const pattern = /\/api/y
+    server = await startServer(proxy(pattern, target))
+    for (const path of ['/api', '/api', '/x/api', '/API', '/api']) {
+      assert.strictEqual((await request(server, path)).status, path === '/api' ? 200 : 404)
+    }
+    assert.strictEqual(pattern.lastIndex, 0)
+  })
+
   it('isolates callbacks across sequential and concurrent requests (#73)', async () => {
     server = await startServer(proxy('/users/:id', ({ id }) => ({
       target,

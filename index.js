@@ -19,6 +19,18 @@ const route = pathMatch({
   end: false
 })
 
+function createMatcher (path) {
+  // path-match calls RegExp.exec and attaches keys to the supplied pattern.
+  // Keep a private copy so matching cannot change the caller's lastIndex.
+  const pattern = path instanceof RegExp ? new RegExp(path) : path
+  const match = route(pattern)
+  if (!(pattern instanceof RegExp) || (!pattern.global && !pattern.sticky)) return match
+  return pathname => {
+    pattern.lastIndex = 0
+    return match(pathname)
+  }
+}
+
 // One listener per event, with callbacks scoped to the incoming request.
 const requests = new WeakMap()
 
@@ -102,9 +114,8 @@ function normalizeOptions (options) {
  * Koa Http Proxy Middleware
  */
 module.exports = (path, options) => {
+  const match = createMatcher(path)
   return async (ctx, next) => {
-    // create a match function
-    const match = route(path)
     const params = match(ctx.path)
     if (!params) return next()
 
