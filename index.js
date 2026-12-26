@@ -84,7 +84,7 @@ proxy.on('proxyRes', (upstream, req, res) => {
 })
 
 function websocketTarget (target) {
-  return /^wss?:$/i.test(typeof target === 'string' ? target.split('/', 1)[0] : target && target.protocol)
+  return typeof target === 'string' ? /^wss?:\/\//i.test(target) : target && /^wss?:$/i.test(target.protocol)
 }
 
 function validTarget (target, websocket) {

@@ -86,7 +86,12 @@ module.exports = function createUpgrades (proxy, errorStatus) {
         }
         rejectUpgrade(socket, 404)
       } catch (error) {
-        if (state.outgoing) state.outgoing.destroy()
+        // A synchronous proxyReqWs hook may throw before http-proxy installs
+        // its error listener. Also consume the later socket hang-up.
+        if (state.outgoing) {
+          state.outgoing.once('error', fail)
+          state.outgoing.destroy()
+        }
         fail(error)
       } finally {
         pending.delete(req)

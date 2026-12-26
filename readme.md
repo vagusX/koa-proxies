@@ -130,6 +130,62 @@ app.use(proxy('/octocat/:name', (params, ctx) => {
 Moreover, if the `options` function return `false`, then the proxy will be bypassed. This allows the middleware to bail out even if path matching succeeds, which could be helpful if you need complex logic to determine whether to proxy or not.
 
 
+### WebSocket upgrades
+
+Enable `ws: true` and register one upgrade listener on the Node server. The
+listener uses the same path matcher, options callback, `rewrite` and logging
+as HTTP. A `ws://` or `wss://` target handles upgrades only. An `http://` or
+`https://` target supports both regular requests and upgrades.
+
+```js
+const Koa = require('koa')
+const proxy = require('koa-proxies')
+const app = new Koa()
+
+const chat = proxy('/chat/:room', (params, ctx) => {
+  if (ctx.get('origin') !== 'https://app.example.com') ctx.throw(403)
+  return {
+    ws: true,
+    target: 'ws://127.0.0.1:8080',
+    changeOrigin: true,
+    proxyTimeout: 5000,
+    rewrite: path => path.replace(/^\/chat/, '/rooms'),
+    events: {
+      proxyReqWs (outgoing, req, socket, options, head) {
+        outgoing.setHeader('x-room', encodeURIComponent(params.room))
+      },
+      wsError (error, req, socket) {
+        console.error('WebSocket proxy failed', error.message)
+      }
+    }
+  }
+})
+
+const server = app.listen(3000)
+server.on('upgrade', chat.upgrade)
+```
+
+**Check authentication and allowed origins during the upgrade.** Node sends
+upgrades directly to the server listener, skipping the normal Koa middleware
+stack. Each handshake gets a fresh context. Do not assume that middleware
+has populated `ctx.state` or a session. Use `ctx.throw(401)` or `ctx.throw(403)`
+to deny access. Returning `false` lets the next route try the same request.
+
+For multiple routes or to use your own `app.context`, replace the last line
+with a single dispatcher. Registering a listener per route would let multiple
+listeners write to the same socket.
+
+```js
+const feed = proxy('/feed', { target: 'wss://feed.example.com', ws: true })
+server.on('upgrade', proxy.upgrade(app, chat, feed))
+```
+
+The dispatcher tries routes in order and returns 404 if no route accepts the
+upgrade. The single-route `chat.upgrade` listener uses a default Koa context.
+Register the middleware via `app.use` separately if it should handle HTTP too.
+`proxyTimeout` applies to the upstream handshake. After a successful upgrade,
+the proxy tunnels both directions until the connection closes.
+
 ### TypeScript
 
 Pass your application's state and context types to type the options and logging
