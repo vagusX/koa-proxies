@@ -105,3 +105,15 @@ proxy<State, Context>('/api', {
 proxy('/api', { target: 'http://localhost:8000', proxyTimeout: '1s' });
 // @ts-expect-error Native options must not make the target optional.
 proxy('/api', { changeOrigin: true });
+
+proxy('/api', async () => false);
+proxy('/api', async () => 'http://localhost:8000');
+proxy<State, Context>('/api/:id', async (params, ctx) => {
+  if (ctx.tenant === 'local') return false;
+  return {
+    target: 'https://example.com/' + params.id,
+    rewrite: (path, context) => '/' + context.state.userId + path
+  };
+});
+// @ts-expect-error Async callbacks must resolve to valid options or false.
+proxy('/api', async () => 42);

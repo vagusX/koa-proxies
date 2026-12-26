@@ -23,9 +23,11 @@ declare namespace KoaProxies {
     }
   }
 
+  type OptionsResult<FullContextT> = IBaseKoaProxiesOptions<FullContextT> | string | false;
+
   type IKoaProxiesOptionsFunc<FullContextT = Koa.Context> = (
     params: { [key: string]: string }, ctx: FullContextT
-  ) => IBaseKoaProxiesOptions<FullContextT> | string | false;
+  ) => OptionsResult<FullContextT> | Promise<OptionsResult<FullContextT>>;
 
   type IKoaProxiesOptions<FullContextT = Koa.Context> = string | IBaseKoaProxiesOptions<FullContextT> | IKoaProxiesOptionsFunc<FullContextT>;
 }

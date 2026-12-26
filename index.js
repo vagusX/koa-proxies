@@ -102,14 +102,16 @@ function normalizeOptions (options) {
  * Koa Http Proxy Middleware
  */
 module.exports = (path, options) => {
-  return (ctx, next) => {
+  return async (ctx, next) => {
     // create a match function
     const match = route(path)
     const params = match(ctx.path)
     if (!params) return next()
 
     const dynamic = typeof options === 'function'
-    const result = dynamic ? options.call(options, params, ctx) : options
+    const result = dynamic ? await options.call(options, params, ctx) : options
+    // The client may have disconnected while the destination was resolving.
+    if (ctx.res.destroyed || ctx.res.writableEnded || ctx.req.aborted) return
     if (dynamic && result === false) return next()
     const opts = normalizeOptions(result)
     const { logs, rewrite, events, ...httpProxyOpts } = opts

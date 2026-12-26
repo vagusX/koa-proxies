@@ -86,7 +86,7 @@ describe('proxy request lifecycle', () => {
     const web = sinon.stub(proxy.proxy, 'web')
     for (const value of [null, {}, '', 'ftp://example.com', 'http://[', { target: {} }, { target, forward: '' }]) {
       const middleware = proxy('/bad', () => value)
-      await assert.rejects(async () => middleware({ path: '/bad' }), TypeError)
+      await assert.rejects(async () => middleware({ path: '/bad', req: {}, res: {} }), TypeError)
     }
     sinon.assert.notCalled(web)
   })
@@ -110,5 +110,48 @@ describe('proxy request lifecycle', () => {
     })) {
       assert.strictEqual((await request(server, '/' + code)).status, status)
     }
+  })
+
+  it('awaits dynamic options, including string destinations and bypasses', async () => {
+    const build = sinon.spy(async ({ id }, ctx) => {
+      await Promise.resolve()
+      if (id === 'local') return false
+      if (id === 'string') return target
+      return { target, headers: { 'x-id': ctx.path } }
+    })
+    server = await startServer(
+      proxy('/api/:id', build),
+      ctx => { ctx.body = 'local' }
+    )
+    assert.strictEqual((await request(server, '/api/42')).body, '/api/42')
+    assert.strictEqual((await request(server, '/api/string')).body, 'none')
+    assert.strictEqual((await request(server, '/api/local')).body, 'local')
+    assert.strictEqual((await request(server, '/miss')).body, 'local')
+    sinon.assert.calledThrice(build)
+  })
+
+  it('propagates rejected options to Koa without starting a request', async () => {
+    const web = sinon.stub(proxy.proxy, 'web')
+    const failure = new Error('lookup failed')
+    server = await startServer(async (ctx, next) => {
+      try {
+        await next()
+      } catch (error) {
+        if (error !== failure) throw error
+        ctx.status = 503
+      }
+    }, proxy('/', async () => { throw failure }))
+    assert.strictEqual((await request(server, '/api')).status, 503)
+    sinon.assert.notCalled(web)
+  })
+
+  it('does not proxy after a disconnect during async lookup', async () => {
+    const web = sinon.stub(proxy.proxy, 'web')
+    const ctx = { path: '/', req: {}, res: { destroyed: false } }
+    const middleware = proxy('/', async () => target)
+    const pending = middleware(ctx)
+    ctx.res.destroyed = true
+    await pending
+    sinon.assert.notCalled(web)
   })
 })
