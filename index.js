@@ -28,7 +28,33 @@ function dispatch (event, ...args) {
   if (typeof handler === 'function') handler(...args)
 }
 
-proxy.on('proxyReq', (...args) => dispatch('proxyReq', ...args))
+function errorStatus (error) {
+  switch (error.code) {
+    case 'ETIMEOUT':
+    case 'ETIMEDOUT':
+      return 504
+    case 'ECONNREFUSED':
+      return 503
+    case 'ECONNRESET':
+    case 'ENOTFOUND':
+    case 'EAI_AGAIN':
+    case 'EHOSTUNREACH':
+    case 'ENETUNREACH':
+    case 'EPIPE':
+      return 502
+    default:
+      return 500
+  }
+}
+
+proxy.on('proxyReq', (outgoing, req, res, options) => {
+  const state = requests.get(req)
+  if (state && options.proxyTimeout) {
+    // http-proxy aborts the request on timeout, often producing ECONNRESET.
+    outgoing.prependOnceListener('timeout', () => { state.timedOut = true })
+  }
+  dispatch('proxyReq', outgoing, req, res, options)
+})
 proxy.on('proxyRes', (upstream, req, res) => {
   const state = requests.get(req)
   if (!state) return
@@ -134,7 +160,7 @@ module.exports = (path, options) => {
           if (events && typeof events.error === 'function') {
             events.error(error, req, res, target)
           }
-          if (!res.headersSent) ctx.status = status
+          if (!res.headersSent) ctx.status = state.timedOut ? 504 : status
           else if (!res.writableEnded) res.destroy()
           resolve()
         } catch (err) {
@@ -146,8 +172,7 @@ module.exports = (path, options) => {
       res.once('finish', onFinish)
       try {
         proxy.web(req, res, httpProxyOpts, (error, request, response, target) => {
-          const status = { ECONNREFUSED: 503, ETIMEOUT: 504 }[error.code]
-          fail(error, status || 500, target)
+          fail(error, errorStatus(error), target)
         })
       } catch (error) {
         cleanup()

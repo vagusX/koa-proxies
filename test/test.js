@@ -277,8 +277,8 @@ describe('tests for koa proxies', () => {
     }))
 
     const ret = await request(server, '/timeout')
-    // http-proxy aborts timed-out requests with ECONNRESET, which maps to 500.
-    expect(ret.status).to.equal(500)
+    // Preserve the original error for callbacks while reporting a gateway timeout.
+    expect(ret.status).to.equal(504)
     sinon.assert.calledOnce(errorSpy)
     expect(errorSpy.firstCall.args[0].code).to.equal('ECONNRESET')
   })
@@ -404,7 +404,7 @@ describe('tests for koa proxies', () => {
       options.events.error = sinon.spy()
 
       const ret = await request(server, '/error')
-      expect(ret.status).to.equal(500)
+      expect(ret.status).to.equal(502)
 
       sinon.assert.calledOnce(options.events.error)
     })

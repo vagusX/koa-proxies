@@ -90,4 +90,25 @@ describe('proxy request lifecycle', () => {
     }
     sinon.assert.notCalled(web)
   })
+
+  it('distinguishes network failures from timeouts even with proxyTimeout configured', async () => {
+    sinon.stub(proxy.proxy, 'web').callsFake((req, res, opts, cb) => {
+      const code = req.url.slice(1)
+      cb(Object.assign(new Error(code), { code }), req, res)
+    })
+    server = await startServer(proxy('/', { target, proxyTimeout: 50 }))
+    for (const [code, status] of Object.entries({
+      ETIMEDOUT: 504,
+      ECONNREFUSED: 503,
+      ECONNRESET: 502,
+      ENOTFOUND: 502,
+      EAI_AGAIN: 502,
+      EHOSTUNREACH: 502,
+      ENETUNREACH: 502,
+      EPIPE: 502,
+      UNKNOWN: 500
+    })) {
+      assert.strictEqual((await request(server, '/' + code)).status, status)
+    }
+  })
 })
