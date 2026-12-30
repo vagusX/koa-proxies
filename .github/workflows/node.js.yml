@@ -68,7 +68,10 @@ jobs:
       env:
         CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
       run: |
-        node -e "require('assert').strictEqual(process.versions.node.split('.')[0], '${{ matrix.node-version }}'.split('.')[0])"
+        version=$(node --version)
+        expected='${{ matrix.node-version }}'
+        [[ "$version" == v"${expected%.x}".* ]]
+        echo "Running $version (cache hit: ${CACHE_HIT:-false})" >> "$GITHUB_STEP_SUMMARY"
         bash .github/scripts/test-runtime.sh
     # Keep reporting off the two compiler runners. Every runtime still checks coverage.
     - name: Upload coverage to Codecov
