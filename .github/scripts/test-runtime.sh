@@ -9,6 +9,7 @@ git archive HEAD | tar -x -C "$fresh"
 
 (
   cd "$fresh"
+  echo "Resolving from the manifest on $(node --version), npm $(npm --version)"
   npm install --ignore-scripts --package-lock=false
   npm run ci
 ) >"$RUNNER_TEMP/fresh.log" 2>&1 &
