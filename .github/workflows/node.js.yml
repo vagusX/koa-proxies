@@ -19,6 +19,11 @@ env:
   npm_config_fund: 'false'
   npm_config_maxsockets: '50'
 
+# Do not queue redundant checks for outdated PR revisions.
+concurrency:
+  group: node-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -93,3 +98,38 @@ jobs:
         cache-dependency-path: test/types/package-lock.json
     - run: npm ci --ignore-scripts --prefix test/types
     - run: npm run test:types
+
+  # One-off integration rehearsal for this unmerged set. No branch writes.
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24.x
+    - name: Apply the other ten reviewed snapshots in the runner only
+      run: |
+        base=fb8d54d0b56324e7503ca8c902cc6ae2edadc86b
+        refs=(
+          ea0ea32e4927c4f45d4453b5d1aa44a369969718 # 85
+          45871b343d8c47b175827c1fa1f91d78e05c6c06 # 89
+          066c42a66fada670e4146fe0d806d647411beae7 # 90
+          ffca30ff8ab58ecb573e56b9ec817b60a340a8fd # 91
+          6b115670e04710b363d11e57a322b49e68bb8cd7 # 92
+          5e017cc0318f6f1bfbb901fb471d01e33dd51acb # 93
+          487926fef3b3534272a9f3692c952ed16ddd95e5 # 94
+          964ba6456fd8ca6c12fde57b214a8a4fb9116181 # 95
+          7b58427a358f4a533c9f73a4f74da09f3a9e6d56 # 96
+          516fdf6088545306314c67061edd8ce43dfa48db # 97
+        )
+        git fetch --no-tags --depth=1 origin "$base" "${refs[@]}"
+        for sha in "${refs[@]}"; do
+          git diff "$base" "$sha" | git apply --3way
+        done
+        git diff --cached --check
+    - run: npm ci --ignore-scripts
+    - run: npm run ci
+    - run: npm ci --ignore-scripts --prefix test/types && npm run test:types
+    - run: bash scripts/check-package.sh "$RUNNER_TEMP/package"
