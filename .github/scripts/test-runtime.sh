@@ -47,13 +47,6 @@ if [[ "$major" == 18 || "$major" == 24 ]]; then
   (cd "$koa" && bash .github/scripts/test-koa3.sh) >"$RUNNER_TEMP/koa3.log" 2>&1 &
   koa_pid=$!
 fi
-if [[ "$major" == 24 ]]; then
-  (
-    if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts --prefix test/types; fi
-    npm run test:types
-  ) >"$RUNNER_TEMP/types.log" 2>&1 &
-  types_pid=$!
-fi
 
 if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts; fi
 npm run ci
@@ -68,5 +61,4 @@ collect() {
 }
 collect "$fresh_pid" fresh
 if [[ -n "${koa_pid:-}" ]]; then collect "$koa_pid" koa3; fi
-if [[ -n "${types_pid:-}" ]]; then collect "$types_pid" types; fi
 exit "$status"

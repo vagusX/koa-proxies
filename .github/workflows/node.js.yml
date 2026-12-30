@@ -28,32 +28,47 @@ jobs:
       fail-fast: false
       matrix:
         # Keep older downstream runtimes covered as well as modern Node releases.
-        node-version: [12.x, 14.x, 16.x, 18.x, 20.x, 22.x, 24.x]
+        node-version: [24.x, 18.x, 12.x, 14.x, 16.x, 20.x, 22.x]
+        suite: [runtime]
+        include:
+          - { node-version: 18.x, suite: types }
+          - { node-version: 24.x, suite: types }
     steps:
     - uses: actions/checkout@v4
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node-version }}
     - id: date
       run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
       id: deps
       with:
         path: |
+          ${{ runner.temp }}/node
           node_modules
           ${{ runner.temp }}/tools/node_modules
           ${{ runner.temp }}/koa3/node_modules
           ${{ runner.temp }}/koa3/samples/ts/node_modules
           ${{ runner.temp }}/koa3/test/types/node_modules
           test/types/node_modules
-        key: suites-v3-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
-    - name: Test locked and fresh dependencies and applicable Koa 3 and type suites
+        key: suites-v4-${{ matrix.suite }}-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
+    - uses: actions/setup-node@v4
+      if: steps.deps.outputs.cache-hit != 'true'
+      with:
+        node-version: ${{ matrix.node-version }}
+    - name: Reuse the day's Node distribution with its matching npm
+      run: |
+        if [[ -d "$RUNNER_TEMP/node" ]]; then
+          echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
+        else
+          cp -a "$(dirname "$(dirname "$(node -p process.execPath)")")" "$RUNNER_TEMP/node"
+        fi
+    - name: Run ${{ matrix.suite }} checks
       env:
         CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
-      run: bash .github/scripts/test-runtime.sh
+      run: |
+        node --version
+        npm --version
+        bash .github/scripts/test-${{ matrix.suite }}.sh
     - name: Upload coverage to Codecov
-      if: matrix.node-version == '24.x'
+      if: matrix.node-version == '24.x' && matrix.suite == 'runtime'
       uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
       env:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
@@ -62,7 +77,7 @@ jobs:
         disable_search: true
         fail_ci_if_error: true
     - name: Save coverage
-      if: matrix.node-version == '24.x'
+      if: matrix.node-version == '24.x' && matrix.suite == 'runtime'
       uses: actions/upload-artifact@v4
       with:
         name: coverage
