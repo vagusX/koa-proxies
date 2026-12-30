@@ -29,9 +29,10 @@ jobs:
       matrix:
         # Keep older downstream runtimes covered as well as modern Node releases.
         node-version: [24.x, 18.x, 12.x, 14.x, 16.x, 20.x, 22.x]
+        # Node 18 can share the Koa 3 tree with its compiler checks. Keep
+        # Node 24 types separate so they do not delay coverage uploads.
         suite: [runtime]
         include:
-          - { node-version: 18.x, suite: types }
           - { node-version: 24.x, suite: types }
     steps:
     - uses: actions/checkout@v4
@@ -50,7 +51,7 @@ jobs:
           ${{ runner.temp }}/koa3/samples/ts/node_modules
           ${{ runner.temp }}/koa3/test/types/node_modules
           test/types/node_modules
-        key: suites-v4-${{ matrix.suite }}-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
+        key: suites-v4-${{ matrix.node-version == '18.x' && 'combined' || matrix.suite }}-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
     - uses: actions/setup-node@v4
       if: steps.deps.outputs.cache-hit != 'true'
       with:

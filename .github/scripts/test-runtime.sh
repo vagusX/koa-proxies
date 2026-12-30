@@ -32,9 +32,16 @@ for (const name of Object.keys(pkg.dependencies).concat('koa')) {
   console.log('Testing %s@%s', name, manifest.version)
 }
 NODE
-  npm run ci
-  if [[ "$CACHE_HIT" != true ]]; then
-    mv node_modules "$tools/node_modules"
+  if [[ "$CACHE_HIT" == true && "$GITHUB_EVENT_NAME" == pull_request ]]; then
+    # Lint uses the same sources and dev tools as the cold path.
+    npm run lint &
+    lint_pid=$!
+    npm test
+    npm run coverage
+    wait "$lint_pid"
+  else
+    npm run ci
+    if [[ "$CACHE_HIT" != true ]]; then mv node_modules "$tools/node_modules"; fi
   fi
 }
 
@@ -47,6 +54,10 @@ if [[ "$major" == 18 || "$major" == 24 ]]; then
   git archive HEAD | tar -x -C "$koa"
   (cd "$koa" && bash .github/scripts/test-koa3.sh) >"$RUNNER_TEMP/koa3.log" 2>&1 &
   koa_pid=$!
+  if [[ "$major" == 18 ]]; then
+    bash .github/scripts/test-types.sh >"$RUNNER_TEMP/types.log" 2>&1 &
+    types_pid=$!
+  fi
 fi
 
 if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts; fi
@@ -62,4 +73,5 @@ collect() {
 }
 collect "$fresh_pid" fresh
 if [[ -n "${koa_pid:-}" ]]; then collect "$koa_pid" koa3; fi
+if [[ -n "${types_pid:-}" ]]; then collect "$types_pid" types; fi
 exit "$status"
