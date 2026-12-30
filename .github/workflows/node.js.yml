@@ -29,7 +29,10 @@ jobs:
       fail-fast: false
       matrix:
         # Keep older downstream runtimes covered as well as modern Node releases.
-        node-version: [24.x, 18.x, 12.x, 14.x, 16.x, 20.x, 22.x]
+        node-version: [24.x, 18.x, 12.x, 16.x, 22.x]
+        include:
+          - { node-version: 12.x, second: 14.x }
+          - { node-version: 16.x, second: 20.x }
     steps:
     - uses: actions/checkout@v4
       with:
@@ -37,7 +40,7 @@ jobs:
     - name: Select cache scope for this suite
       id: date
       env:
-        PROFILE: ${{ (matrix.node-version == '18.x' || matrix.node-version == '24.x') && 'combined' || 'runtime' }}
+        PROFILE: ${{ matrix.second || (matrix.node-version == '18.x' || matrix.node-version == '24.x') && 'combined' || 'runtime' }}
       run: echo "scope=$PROFILE-$(date -u +%F)" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
       id: deps
@@ -50,32 +53,28 @@ jobs:
           ${{ runner.temp }}/koa3/samples/ts/node_modules
           ${{ runner.temp }}/koa3/test/types/node_modules
           test/types/node_modules
+          ${{ matrix.second && format('{0}/second/node', runner.temp) || '' }}
+          ${{ matrix.second && format('{0}/second/project/node_modules', runner.temp) || '' }}
+          ${{ matrix.second && format('{0}/second/tools/node_modules', runner.temp) || '' }}
         key: suites-v4-${{ steps.date.outputs.scope }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
     - uses: actions/setup-node@v4
       if: steps.deps.outputs.cache-hit != 'true'
       with:
         node-version: ${{ matrix.node-version }}
-    - name: Reuse the day's Node distribution with its matching npm
-      run: |
-        if [[ -x "$RUNNER_TEMP/node/bin/node" ]]; then
-          echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
-        else
-          prefix=$(node -p "require('path').resolve(process.execPath, '../..')")
-          # Only stage the runtime and npm, excluding headers and manuals.
-          dist="$RUNNER_TEMP/node"
-          mkdir -p "$dist/bin" "$dist/lib/node_modules"
-          cp -a "$prefix/bin/node" "$prefix/bin/npm" "$prefix/bin/npx" "$dist/bin"
-          cp -a "$prefix/lib/node_modules/npm" "$dist/lib/node_modules/"
-        fi
+    - if: steps.deps.outputs.cache-hit != 'true'
+      run: bash .github/scripts/stage-node.sh "$RUNNER_TEMP/node"
+    - uses: actions/setup-node@v4
+      if: matrix.second && steps.deps.outputs.cache-hit != 'true'
+      with:
+        node-version: ${{ matrix.second }}
+    - if: matrix.second && steps.deps.outputs.cache-hit != 'true'
+      run: bash .github/scripts/stage-node.sh "$RUNNER_TEMP/second/node"
     - name: Run locked, fresh and compatibility checks
       env:
         CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
-      run: |
-        version=$(node --version)
-        expected='${{ matrix.node-version }}'
-        [[ "$version" == v"${expected%.x}".* ]]
-        echo "Running $version (cache hit: ${CACHE_HIT:-false})" >> "$GITHUB_STEP_SUMMARY"
-        bash .github/scripts/test-runtime.sh
+        PRIMARY: ${{ matrix.node-version }}
+        SECOND: ${{ matrix.second }}
+      run: bash .github/scripts/test-matrix.sh
     # Keep reporting off the two compiler runners. Every runtime still checks coverage.
     - name: Upload coverage to Codecov
       if: matrix.node-version == '22.x'
