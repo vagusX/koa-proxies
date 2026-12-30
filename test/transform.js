@@ -50,6 +50,34 @@ describe('response transformation', () => {
     assert.strictEqual((await request(server, '/')).status, 502)
   })
 
+  it('rejects conflicting response options before contacting the upstream', async () => {
+    const middleware = proxy('/', {
+      target: 'http://localhost',
+      selfHandleResponse: true,
+      transformResponse: data => data
+    })
+    await assert.rejects(middleware({ path: '/', req: {}, res: {} }), /Invalid transformResponse options/)
+  })
+
+  it('rejects an invalid return value', async () => {
+    await start(ctx => { ctx.body = 'ok' }, { transformResponse: () => null })
+    assert.strictEqual((await request(server, '/')).status, 502)
+  })
+
+  for (const [name, headers] of [
+    ['attachment', { 'Content-Disposition': 'attachment; filename="file"' }],
+    ['unknown encoding', { 'Content-Encoding': 'custom' }],
+    ['declared size over the limit', {}]
+  ]) {
+    it('streams ' + name + ' unchanged', async () => {
+      await start(ctx => {
+        ctx.set(headers)
+        ctx.body = 'original'
+      }, { maxResponseBytes: name === 'declared size over the limit' ? 2 : 128, transformResponse: () => 'unexpected' })
+      assert.strictEqual((await request(server, '/')).body, 'original')
+    })
+  }
+
   it('reports callback rejections as gateway failures', async () => {
     await start(ctx => { ctx.body = 'ok' }, {
       transformResponse: async () => { throw new Error('cannot transform') }

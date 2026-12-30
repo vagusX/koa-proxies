@@ -38,8 +38,14 @@ module.exports = async function transform (upstream, ctx, options, callback, lim
       done()
     }
   })
-  if (decode) await pump(upstream, decode(), sink)
-  else await pump(upstream, sink)
+  const cancel = () => upstream.destroy()
+  res.once('close', cancel)
+  try {
+    if (decode) await pump(upstream, decode(), sink)
+    else await pump(upstream, sink)
+  } finally {
+    res.removeListener('close', cancel)
+  }
   if (res.destroyed) return
   const result = await callback(Buffer.concat(chunks, total), upstream, ctx)
   if (res.destroyed) return

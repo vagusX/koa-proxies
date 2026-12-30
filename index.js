@@ -6,8 +6,8 @@ const HttpProxy = require('http-proxy')
 const httpProxyCommonUtil = require('http-proxy/lib/http-proxy/common')
 const pathMatch = require('path-match')
 const url = require('url')
-const transform = require('./response')
 const createUpgrades = require('./upgrade')
+const transform = require('./response')
 
 /**
  * Constants
@@ -136,9 +136,11 @@ module.exports = (path, options) => {
   }
 
   function prepare (ctx, opts) {
-    const { logs, rewrite, events, transformResponse, maxResponseBytes, ...httpProxyOpts } = opts
+    const { logs, rewrite, events, ...httpProxyOpts } = opts
     ctx.req.oldPath = ctx.req.url
     if (typeof rewrite === 'function') ctx.req.url = rewrite(ctx.req.url, ctx)
+    delete httpProxyOpts.transformResponse
+    delete httpProxyOpts.maxResponseBytes
     if (logs) {
       typeof logs === 'function' ? logs(ctx, opts.target || opts.forward) : logger(ctx, httpProxyOpts)
     }
@@ -173,7 +175,6 @@ module.exports = (path, options) => {
 
       function onClose () {
         cleanup()
-        if (state.transform && state.upstream) state.upstream.destroy()
         reject(new Error(`Http response closed while proxying ${req.oldPath}`))
       }
 
