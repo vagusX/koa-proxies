@@ -76,6 +76,7 @@ fi
 
 if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts; fi
 npm run ci
+echo "Passed locked checks" >> "$GITHUB_STEP_SUMMARY"
 
 # Preserve failures from every background process while keeping output grouped.
 status=0
@@ -85,6 +86,7 @@ collect() {
   echo "::group::$2"
   cat "$RUNNER_TEMP/$2.log"
   echo "::endgroup::"
+  if ((rc == 0)); then echo "Passed $2 checks" >> "$GITHUB_STEP_SUMMARY"; fi
   if ((rc)); then
     echo "::error::$2 checks failed with status $rc"
     status=$rc

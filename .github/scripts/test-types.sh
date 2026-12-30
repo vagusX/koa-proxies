@@ -11,7 +11,7 @@ check_types() {
     cd test/types
     for config in tsconfig.json tsconfig.legacy.json; do
       node_modules/.bin/tsc -p "$config" --incremental --tsBuildInfoFile "node_modules/$config.tsbuildinfo"
-      echo "Compiled $config against $1 fixture"
+      echo "Compiled $config against $1 fixture" | tee -a "$GITHUB_STEP_SUMMARY"
     done
   )
 }
@@ -44,5 +44,5 @@ fi
 check_koa_types 3.0.3
 check_types "Koa 3"
 wait "$sample_pid"
-echo "Compiled Koa 3 sample"
+echo "Compiled Koa 3 sample" | tee -a "$GITHUB_STEP_SUMMARY"
 if [[ -n "${locked_pid:-}" ]]; then wait "$locked_pid"; fi
