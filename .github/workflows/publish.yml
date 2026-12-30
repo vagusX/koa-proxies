@@ -1,0 +1,69 @@
+name: npm package
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Leave blank for a dry run or enter the exact release version without v'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+      - run: bash scripts/check-package.sh "$RUNNER_TEMP/package"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.version != ''
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.version != ''
+    runs-on: ubuntu-latest
+    concurrency: npm-publish
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-tags: true
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package
+      - name: Require the tagged, green master commit
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$VERSION" = "$(node -p "require('./package.json').version")"
+          test "$(git rev-parse "refs/tags/v$VERSION^{commit}")" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" = "$GITHUB_SHA"
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/node.js.yml/runs"
+          test "$(gh api "$runs?event=push&branch=master&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].conclusion')" = success
+      - name: Publish the verified tarball with npm trusted publishing
+        run: npm publish --ignore-scripts --provenance --access public "$RUNNER_TEMP"/package/*.tgz

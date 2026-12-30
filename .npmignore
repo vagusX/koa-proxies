@@ -18,3 +18,6 @@ coverage
 samples/
 .circleci/
 .github/
+
+_config.yml
+scripts/

@@ -262,3 +262,18 @@ Type declaration checks use a separate modern toolchain; see
 [test/types](test/types/README.md) for the locked setup and commands.
 
 [![JavaScript Style Guide](https://cdn.rawgit.com/feross/standard/master/badge.svg)](https://github.com/feross/standard)
+
+### Release checklist
+
+Run `bash scripts/check-package.sh` with Node 24 to inspect the archive, dry
+run npm publish, then install and import the archive in an isolated consumer.
+PRs and pushes to master run this check without publishing.
+
+1. Configure an [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/)
+   for GitHub Actions, owner `vagusX`, repository `koa-proxies`, workflow
+   `publish.yml`, allowing direct publishing. No long-lived npm token is needed.
+2. Merge the version and changelog update and wait for master CI to pass.
+   Push a matching `vX.Y.Z` tag at that commit.
+3. Run **npm package** manually on master. Leave the version empty for
+   verification only. Enter the exact package version (without `v`) to
+   publish the verified archive. The workflow never bumps versions or tags.
