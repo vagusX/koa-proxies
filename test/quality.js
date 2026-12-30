@@ -12,7 +12,6 @@ const { startServer, closeServer, request } = require('./util')
 
 const expect = chai.expect
 const CONCURRENT_REQUESTS = 24
-const LOGGING_ERROR = 'Error occurs when logging. Please check if target is a valid URL.'
 const BASIC_AUTHORIZATION = `Basic ${Buffer.from('user:pass').toString('base64')}`
 
 describe('proxy quality', () => {
@@ -226,7 +225,7 @@ describe('proxy quality', () => {
     it('maps an unknown proxy error code to 500', async () => {
       const onError = sinon.spy()
       sinon.stub(proxy.proxy, 'web').callsFake((req, res, options, callback) => {
-        callback(Object.assign(new Error('unreachable'), { code: 'EHOSTUNREACH' }))
+        callback(Object.assign(new Error('unreachable'), { code: 'EUNKNOWN' }))
       })
       server = await startServer(proxy('/down', {
         target: targetUrl,
@@ -236,7 +235,7 @@ describe('proxy quality', () => {
       const ret = await request(server, '/down')
       expect(ret.status).to.equal(500)
       sinon.assert.calledOnce(onError)
-      expect(onError.firstCall.args[0].code).to.equal('EHOSTUNREACH')
+      expect(onError.firstCall.args[0].code).to.equal('EUNKNOWN')
     })
 
     it('maps a proxy error without a code to 500', async () => {
@@ -304,50 +303,16 @@ describe('proxy quality', () => {
       expect(barePercent.body).to.equal('failed to decode param "%"')
     })
 
-    it('logs a fallback when the target is empty', async () => {
-      const errorSpy = sinon.spy(console, 'error')
-      const logSpy = sinon.spy(console, 'log')
-      sinon.stub(proxy.proxy, 'web').callsFake((req, res, options, callback) => {
-        callback(Object.assign(new Error('missing target'), { code: 'ECONNREFUSED' }))
+    for (const options of [{ target: '' }, {}]) {
+      it('rejects ' + JSON.stringify(options) + ' before logging or forwarding', async () => {
+        const logs = sinon.spy()
+        const web = sinon.stub(proxy.proxy, 'web')
+        server = await startServer(silenceKoaErrors, proxy('/bad', { ...options, logs }))
+        expect((await request(server, '/bad')).status).to.equal(500)
+        sinon.assert.notCalled(logs)
+        sinon.assert.notCalled(web)
       })
-      server = await startServer(proxy('/empty-target', {
-        target: '',
-        logs: true
-      }))
-
-      const ret = await request(server, '/empty-target')
-      expect(ret.status).to.equal(503)
-      sinon.assert.calledWith(errorSpy, LOGGING_ERROR)
-      sinon.assert.calledWith(
-        logSpy,
-        '%s - %s %s proxy to -> %s',
-        sinon.match.string,
-        'GET',
-        '/empty-target',
-        ''
-      )
-    })
-
-    it('logs a fallback when the target is omitted', async () => {
-      const errorSpy = sinon.spy(console, 'error')
-      const logSpy = sinon.spy(console, 'log')
-      sinon.stub(proxy.proxy, 'web').callsFake((req, res, options, callback) => {
-        callback(new Error('missing target'))
-      })
-      server = await startServer(proxy('/missing', { logs: true }))
-
-      const ret = await request(server, '/missing')
-      expect(ret.status).to.equal(500)
-      sinon.assert.calledWith(errorSpy, LOGGING_ERROR)
-      sinon.assert.calledWith(
-        logSpy,
-        '%s - %s %s proxy to -> %s',
-        sinon.match.string,
-        'GET',
-        '/missing',
-        'undefined'
-      )
-    })
+    }
   })
 
   describe('configuration combinations', () => {
@@ -459,7 +424,7 @@ describe('proxy quality', () => {
       sinon.assert.notCalled(onError)
     })
 
-    it('keeps the first event handler registered for a middleware', async () => {
+    it('uses the event handler returned for each request', async () => {
       const calls = []
       let generation = 0
       server = await startServer(proxy('/sticky', () => {
@@ -477,7 +442,7 @@ describe('proxy quality', () => {
       const second = await request(server, '/sticky')
       expect(first.status).to.equal(200)
       expect(second.status).to.equal(200)
-      expect(calls).to.eql([1, 1])
+      expect(calls).to.eql([1, 2])
     })
 
     it('forwards a POST body and answers HEAD', async () => {

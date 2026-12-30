@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## Unreleased
+
+* Add opt-in WebSocket upgrades with ordered routing, async options and request-scoped hooks ([#1](https://github.com/vagusX/koa-proxies/issues/1)).
+* Match global and sticky regular expressions independently for every request without changing the caller's `lastIndex`.
+
+## [0.13.0](https://github.com/vagusX/koa-proxies/compare/v0.12.6...v0.13.0) (2026-12-26)
+
+### Features
+
+* Accept URL strings and async options callbacks, including async bypasses.
+* Expose `http-proxy` server options, the underlying server and typed rewrite context ([#68](https://github.com/vagusX/koa-proxies/issues/68)).
+
+### Fixes and behavior changes
+
+* Isolate events per request so callbacks see the current Koa context ([#73](https://github.com/vagusX/koa-proxies/issues/73)).
+* Stop incomplete upstream responses and notify the error handler once.
+* Reject missing or invalid destinations before forwarding a request.
+* Report upstream timeouts as 504 and network resets and DNS failures as 502. Refused connections still return 503.
+
 ### [0.12.6](https://github.com/vagusX/koa-proxies/compare/v0.12.5...v0.12.6) (2026-10-08)
 
 

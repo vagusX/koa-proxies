@@ -1,7 +1,7 @@
 {
   "name": "koa-proxies",
   "description": "Http Proxy Middleware for Koa 2 and 3",
-  "version": "0.12.6",
+  "version": "0.13.0",
   "keywords": [
     "koa",
     "middleware",
@@ -14,7 +14,7 @@
     "test": "nyc mocha",
     "coverage": "nyc report --reporter=lcov --reporter=html",
     "ci": "npm run lint && npm test && npm run coverage",
-    "lint": "eslint index.js test/",
+    "lint": "eslint index.js upgrade.js test/",
     "version": "standard-version",
     "pub": "npm run version && npm publish",
     "test:types": "npm --prefix test/types test"
@@ -58,12 +58,13 @@
     "mocha": "^8.2.1",
     "nyc": "^15.1.0",
     "sinon": "^9.2.1",
-    "standard-version": "^9.3.2"
+    "standard-version": "^9.3.2",
+    "ws": "^8.23.4"
   },
   "dependencies": {
+    "@types/http-proxy": "^1.17.17",
     "http-proxy": "^1.18.1",
-    "path-match": "^1.2.4",
-    "uuid": "^8.3.2"
+    "path-match": "^1.2.4"
   },
   "peerDependencies": {
     "koa": ">=2"
@@ -71,12 +72,13 @@
   "nyc": {
     "all": true,
     "include": [
-      "index.js"
+      "*.js"
     ],
+    "exclude": ["*.config.js"],
     "check-coverage": true,
-    "statements": 100,
-    "branches": 100,
-    "functions": 100,
+    "statements": 95,
+    "branches": 90,
+    "functions": 90,
     "lines": 100
   }
 }

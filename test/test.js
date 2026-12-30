@@ -277,8 +277,8 @@ describe('tests for koa proxies', () => {
     }))
 
     const ret = await request(server, '/timeout')
-    // http-proxy aborts timed-out requests with ECONNRESET, which maps to 500.
-    expect(ret.status).to.equal(500)
+    // Preserve the original error for callbacks while reporting a gateway timeout.
+    expect(ret.status).to.equal(504)
     sinon.assert.calledOnce(errorSpy)
     expect(errorSpy.firstCall.args[0].code).to.equal('ECONNRESET')
   })
@@ -404,7 +404,7 @@ describe('tests for koa proxies', () => {
       options.events.error = sinon.spy()
 
       const ret = await request(server, '/error')
-      expect(ret.status).to.equal(500)
+      expect(ret.status).to.equal(502)
 
       sinon.assert.calledOnce(options.events.error)
     })
@@ -462,24 +462,22 @@ describe('tests for koa proxies', () => {
     sinon.assert.calledOnce(logSpy)
   })
 
-  it('log while error occurs', async () => {
-    const logSpy = sinon.spy(console, 'error')
-    // This test exercises logging; never make a network request to the invalid target.
-    sinon.stub(proxy.proxy, 'web').callsFake((req, res, options, callback) => {
-      callback(new Error('Invalid target'))
-    })
-
-    const proxyMiddleware = proxy('/200', {
-      target: 'abc.com', // should be prepended with http(s)://
-      changeOrigin: true,
-      logs: true
-    })
-
-    server = await startServer(proxyMiddleware)
-
-    await request(server, '/200')
-    sinon.assert.called(logSpy)
-    console.error.restore()
+  it('rejects invalid destinations before making a request or logging', async () => {
+    const web = sinon.stub(proxy.proxy, 'web')
+    const logs = sinon.spy()
+    server = await startServer(async (ctx, next) => {
+      try {
+        await next()
+      } catch (error) {
+        ctx.status = 500
+        ctx.body = error.message
+      }
+    }, proxy('/200', { target: 'abc.com', logs }))
+    const result = await request(server, '/200')
+    expect(result.status).to.equal(500)
+    expect(result.body).to.include('Invalid koa-proxies target')
+    sinon.assert.notCalled(logs)
+    sinon.assert.notCalled(web)
   })
 
   it('preserves the target base path when rewriting', async () => {

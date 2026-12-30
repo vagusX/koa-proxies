@@ -10,6 +10,7 @@
     "outDir": "./dist",
     "baseUrl": "./",
     "paths": {
+      "http-proxy": ["node_modules/@types/http-proxy"],
       "koa": ["node_modules/@types/koa"]
     }
   },

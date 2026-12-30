@@ -20,6 +20,39 @@ $ npm install koa-proxies --save
 
 ## Options
 
+Pass an absolute HTTP(S) URL as shorthand for `{ target: url }`, or use an
+options object to configure the underlying `http-proxy` request.
+
+```js
+app.use(proxy('/assets', 'https://static.example.com'))
+```
+
+The options callback may return a URL, an options object, or `false` to pass
+control to the next middleware. It may also return a promise of any of these.
+Koa receives rejected lookups and invalid configuration as errors.
+
+```js
+app.use(proxy('/api/:service', async ({ service }, ctx) => {
+  const target = await lookupService(service)
+  if (!target) return false
+  return {
+    target,
+    changeOrigin: true,
+    proxyTimeout: 5000,
+    rewrite: path => path.replace(/^\/api/, ''),
+    events: {
+      proxyReq (outgoing) {
+        outgoing.setHeader('x-request-id', ctx.state.requestId)
+      }
+    }
+  }
+}))
+```
+
+Here `lookupService` resolves trusted backend URLs, and earlier middleware sets
+`ctx.state.requestId`. Only the options callback is awaited. Keep `rewrite`,
+logging and event handlers synchronous.
+
 ### http-proxy events
 
 ```js
@@ -30,13 +63,28 @@ options.events = {
 }
 ```
 
+Each request uses the events returned for that request. An error handler can
+send its own response with `res.writeHead(...).end(...)`. Otherwise the proxy
+uses these status codes when it can still send headers.
+
+| Failure | Status |
+| --- | --- |
+| Upstream timeout, including `proxyTimeout` | 504 |
+| Connection refused | 503 |
+| DNS lookup failure, unreachable host, broken pipe or upstream reset | 502 |
+| Other proxy errors | 500 |
+
+An incomplete upstream body terminates the downstream stream if headers have
+already been sent. A response that has not started can still return a 502.
+The proxy streams responses directly to `ctx.res`.
+
 ### log option
 ```js
 // enable log
 options.logs = true; // or false
 
 // custom log function
-options.logs = (ctx, target) {
+options.logs = (ctx, target) => {
   console.log('%s - %s %s proxy to -> %s', new Date().toISOString(), ctx.req.method, ctx.req.oldPath, new URL(ctx.req.url, target))
 }
 ```
@@ -82,6 +130,62 @@ app.use(proxy('/octocat/:name', (params, ctx) => {
 Moreover, if the `options` function return `false`, then the proxy will be bypassed. This allows the middleware to bail out even if path matching succeeds, which could be helpful if you need complex logic to determine whether to proxy or not.
 
 
+### WebSocket upgrades
+
+Enable `ws: true` and register one upgrade listener on the Node server. The
+listener uses the same path matcher, options callback, `rewrite` and logging
+as HTTP. A `ws://` or `wss://` target handles upgrades only. An `http://` or
+`https://` target supports both regular requests and upgrades.
+
+```js
+const Koa = require('koa')
+const proxy = require('koa-proxies')
+const app = new Koa()
+
+const chat = proxy('/chat/:room', (params, ctx) => {
+  if (ctx.get('origin') !== 'https://app.example.com') ctx.throw(403)
+  return {
+    ws: true,
+    target: 'ws://127.0.0.1:8080',
+    changeOrigin: true,
+    proxyTimeout: 5000,
+    rewrite: path => path.replace(/^\/chat/, '/rooms'),
+    events: {
+      proxyReqWs (outgoing, req, socket, options, head) {
+        outgoing.setHeader('x-room', encodeURIComponent(params.room))
+      },
+      wsError (error, req, socket) {
+        console.error('WebSocket proxy failed', error.message)
+      }
+    }
+  }
+})
+
+const server = app.listen(3000)
+server.on('upgrade', chat.upgrade)
+```
+
+**Check authentication and allowed origins during the upgrade.** Node sends
+upgrades directly to the server listener, skipping the normal Koa middleware
+stack. Each handshake gets a fresh context. Do not assume that middleware
+has populated `ctx.state` or a session. Use `ctx.throw(401)` or `ctx.throw(403)`
+to deny access. Returning `false` lets the next route try the same request.
+
+For multiple routes or to use your own `app.context`, replace the last line
+with a single dispatcher. Registering a listener per route would let multiple
+listeners write to the same socket.
+
+```js
+const feed = proxy('/feed', { target: 'wss://feed.example.com', ws: true })
+server.on('upgrade', proxy.upgrade(app, chat, feed))
+```
+
+The dispatcher tries routes in order and returns 404 if no route accepts the
+upgrade. The single-route `chat.upgrade` listener uses a default Koa context.
+Register the middleware via `app.use` separately if it should handle HTTP too.
+`proxyTimeout` applies to the upstream handshake. After a successful upgrade,
+the proxy tunnels both directions until the connection closes.
+
 ### TypeScript
 
 Pass your application's state and context types to type the options and logging
@@ -95,6 +199,11 @@ proxy<{ userId: string }, { tenant: string }>('/api', (params, ctx) => ({
   logs: ctx => console.log(ctx.state.userId)
 }))
 ```
+
+The options interface extends `http-proxy`'s `ServerOptions` and requires a
+string target. The `rewrite(path, ctx)` callback receives the same typed context.
+The underlying proxy server is available as `proxy.proxy`. If TypeScript widens
+an async bypass result to `boolean`, use `return false as const`.
 
 These types describe fields provided by your application; they do not create or
 validate those fields at runtime. Existing calls without type arguments and
@@ -143,8 +252,8 @@ dependency combination.
 
 Runtime tests use local HTTP fixtures and run on Node 12, 14, 16, 18, 20, 22 and
 24 in CI. Older versions remain compatibility checks, not security-support
-recommendations. `npm test` fails if statement, branch, function, or line
-coverage of `index.js` drops below 100%. Coverage is saved as a `coverage`
+recommendations. `npm test` fails if production coverage falls below 100% lines,
+95% statements, 90% functions or 90% branches. Coverage is saved as a `coverage`
 artifact in the
 [CI run](https://github.com/vagusX/koa-proxies/actions/workflows/node.js.yml).
 

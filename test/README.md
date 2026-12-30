@@ -1,8 +1,8 @@
 # Tests
 
 Runtime tests use Mocha, Chai, and Sinon against local HTTP servers. `npm test`
-runs them with nyc and fails if coverage of `index.js` drops below 100%
-statements, branches, functions, or lines. `npm run coverage` writes
+runs them with nyc and fails if production coverage falls below 100% lines,
+95% statements, 90% functions or 90% branches. `npm run coverage` writes
 `coverage/lcov.info` and the HTML report from that run. CI already runs
 `npm test`, so the threshold is enforced on every pull request.
 
