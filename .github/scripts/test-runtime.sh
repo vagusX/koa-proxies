@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export PATH="$RUNNER_TEMP/node/bin:$PATH"
+version=$(node --version)
+if [[ "$version" != v"${1%.x}".* ]]; then
+  echo "::error::Expected Node $1 but found $version"
+  exit 1
+fi
+echo "Running $version on $RUNNER_ARCH (cache hit: ${CACHE_HIT:-false})" | tee -a "$GITHUB_STEP_SUMMARY"
+
 # The two extra projects live outside the checkout so neither can import
 # node_modules from the locked installation.
 tools="$RUNNER_TEMP/tools"
 fresh="$tools/consumer"
 mkdir -p "$fresh"
-git -C "$GITHUB_WORKSPACE" archive HEAD | tar -x -C "$fresh"
+git archive HEAD | tar -x -C "$fresh"
 
 test_fresh() {
   cd "$fresh"
@@ -52,7 +60,7 @@ fresh_pid=$!
 if [[ "$major" == 18 || "$major" == 24 ]]; then
   koa="$RUNNER_TEMP/koa3"
   mkdir -p "$koa"
-  git -C "$GITHUB_WORKSPACE" archive HEAD | tar -x -C "$koa"
+  git archive HEAD | tar -x -C "$koa"
   (cd "$koa" && bash .github/scripts/test-koa3.sh) >"$RUNNER_TEMP/koa3.log" 2>&1 &
   koa_pid=$!
   if [[ "$major" == 18 ]]; then

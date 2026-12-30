@@ -65,8 +65,7 @@ jobs:
     - name: Run locked, fresh and compatibility checks
       env:
         CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
-      run: |
-        bash .github/scripts/test-matrix.sh ${{ matrix.node-version }}
+      run: bash .github/scripts/test-runtime.sh ${{ matrix.node-version }}
     # Keep reporting off the two compiler runners. Every runtime still checks coverage.
     - name: Upload coverage to Codecov
       if: matrix.node-version == '22.x'
