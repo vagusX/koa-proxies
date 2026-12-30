@@ -20,8 +20,8 @@ env:
 
 jobs:
   build:
-    name: Node ${{ matrix.node-version }}${{ matrix.second && format(' + {0}', matrix.second) || '' }}
-    runs-on: ubuntu-latest
+    name: Node ${{ matrix.node-version }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     env:
       npm_config_audit: 'false'
       npm_config_fund: 'false'
@@ -30,19 +30,20 @@ jobs:
       fail-fast: false
       matrix:
         # Keep older downstream runtimes covered as well as modern Node releases.
-        node-version: [24.x, 18.x, 12.x, 16.x, 22.x]
         include:
-          - { node-version: 12.x, second: 14.x }
-          - { node-version: 16.x, second: 20.x }
+          - { node-version: 24.x, os: ubuntu-latest }
+          - { node-version: 22.x, os: ubuntu-latest }
+          - { node-version: 18.x, os: ubuntu-latest }
+          - { node-version: 20.x, os: ubuntu-24.04-arm }
+          - { node-version: 16.x, os: ubuntu-24.04-arm }
+          - { node-version: 14.x, os: ubuntu-24.04-arm }
+          - { node-version: 12.x, os: ubuntu-24.04-arm }
     steps:
     - uses: actions/checkout@v4
       with:
         persist-credentials: false
-    - name: Select cache scope for this suite
-      id: date
-      env:
-        PROFILE: ${{ matrix.second || (matrix.node-version == '18.x' || matrix.node-version == '24.x') && 'combined' || 'runtime' }}
-      run: echo "scope=$PROFILE-$(date -u +%F)" >> "$GITHUB_OUTPUT"
+    - id: date
+      run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
       id: deps
       with:
@@ -54,28 +55,18 @@ jobs:
           ${{ runner.temp }}/koa3/samples/ts/node_modules
           ${{ runner.temp }}/koa3/test/types/node_modules
           test/types/node_modules
-          ${{ matrix.second && format('{0}/second/node', runner.temp) || '' }}
-          ${{ matrix.second && format('{0}/second/project/node_modules', runner.temp) || '' }}
-          ${{ matrix.second && format('{0}/second/tools/node_modules', runner.temp) || '' }}
-        key: suites-v4-${{ steps.date.outputs.scope }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
+        key: suites-v4-${{ (matrix.node-version == '18.x' || matrix.node-version == '24.x') && 'combined' || 'runtime' }}-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
     - uses: actions/setup-node@v4
       if: steps.deps.outputs.cache-hit != 'true'
       with:
         node-version: ${{ matrix.node-version }}
     - if: steps.deps.outputs.cache-hit != 'true'
       run: bash .github/scripts/stage-node.sh "$RUNNER_TEMP/node"
-    - uses: actions/setup-node@v4
-      if: matrix.second && steps.deps.outputs.cache-hit != 'true'
-      with:
-        node-version: ${{ matrix.second }}
-    - if: matrix.second && steps.deps.outputs.cache-hit != 'true'
-      run: bash .github/scripts/stage-node.sh "$RUNNER_TEMP/second/node"
     - name: Run locked, fresh and compatibility checks
       env:
         CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
-        PRIMARY: ${{ matrix.node-version }}
-        SECOND: ${{ matrix.second }}
-      run: bash .github/scripts/test-matrix.sh
+      run: |
+        bash .github/scripts/test-matrix.sh ${{ matrix.node-version }}
     # Keep reporting off the two compiler runners. Every runtime still checks coverage.
     - name: Upload coverage to Codecov
       if: matrix.node-version == '22.x'
