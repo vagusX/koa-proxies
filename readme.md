@@ -255,7 +255,13 @@ Node 18 and 24 share their Koa 3 fixtures with the compiler checks. Each
 compiler configuration uses its own incremental build metadata. Node 22
 uploads the locked coverage report to Codecov and GitHub Actions.
 
-The second install ignores the repository lockfile and resolves the ranges in
+The Actions job summary reports the Node patch version, cache hit and
+completed suites. For timing comparisons use the median of consecutive
+successful first attempts, grouped by cache status. Subtract the run's
+`created_at` from `updated_at` to include runner queue time. The sum of job
+durations measures runner usage and can exceed the elapsed time.
+
+The lockfile-free install ignores the repository lockfile and resolves the ranges in
 `package.json`. Failures in either installation mode fail CI. A library's
 lockfile does not constrain its consumers' dependency versions: these checks
 cover the locked baseline and a fresh resolution, not every possible downstream
