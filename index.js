@@ -161,12 +161,12 @@ module.exports = (path, options) => {
     return new Promise((resolve, reject) => {
       const { req, res } = ctx
       const state = { events, fail }
+      requests.set(req, state)
       if (typeof opts.onComplete === 'function') {
         state.start = process.hrtime()
         state.manual = httpProxyOpts.selfHandleResponse
         state.metrics = { originalUrl: req.oldPath, targetUrl: destination(ctx, httpProxyOpts) }
       }
-      requests.set(req, state)
 
       function complete (outcome, error) {
         const result = state.metrics
@@ -189,10 +189,9 @@ module.exports = (path, options) => {
       }
 
       function onClose () {
+        complete('aborted')
         cleanup()
-        const error = new Error(`Http response closed while proxying ${req.oldPath}`)
-        complete('aborted', error)
-        reject(error)
+        reject(new Error(`Http response closed while proxying ${req.oldPath}`))
       }
 
       function onFinish () {
