@@ -16,15 +16,20 @@ check_types() {
   )
 }
 
-# Fail if npm resolved a different declaration major in either fixture.
+# Check the fixture before compiling, including when restored from cache.
 check_koa_types() {
-  node -e "require('assert').strictEqual(require('./test/types/node_modules/@types/koa/package.json').version, process.argv[1])" "$1"
+  node - "$1" <<'NODE'
+const assert = require('assert')
+const actual = require('./test/types/node_modules/@types/koa/package.json').version
+const expected = process.argv[2] || require('./test/types/package.json').devDependencies['@types/koa']
+assert.strictEqual(actual, expected)
+NODE
 }
 
 if [[ "$(node -p 'process.versions.node.split(".")[0]')" == 24 ]]; then
   (
     if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts --prefix test/types; fi
-    check_koa_types "$(node -p "require('./test/types/package.json').devDependencies['@types/koa']")"
+    check_koa_types ""
     check_types "Koa 2"
   ) &
   locked_pid=$!
