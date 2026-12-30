@@ -4,9 +4,12 @@ import * as Koa from 'koa';
 import Server = require('http-proxy');
 
 // Preserve inference for existing options before considering the generic overload.
-declare function KoaProxies(path: string | RegExp | (string | RegExp)[], options: KoaProxies.IKoaProxiesOptions): Koa.Middleware & KoaProxies.Upgradeable;
+declare function KoaProxies<Path extends KoaProxies.PathPattern>(
+  path: Path,
+  options: KoaProxies.IKoaProxiesOptions<Koa.Context, KoaProxies.RouteParams<Path>>
+): Koa.Middleware & KoaProxies.Upgradeable;
 declare function KoaProxies<StateT = Koa.DefaultState, ContextT = Koa.DefaultContext>(
-  path: string | RegExp | (string | RegExp)[],
+  path: KoaProxies.PathPattern,
   options: KoaProxies.IKoaProxiesOptions<Parameters<Koa.Middleware<StateT, ContextT>>[0]>
 ): Koa.Middleware<StateT, ContextT> & KoaProxies.Upgradeable;
 
@@ -31,13 +34,31 @@ declare namespace KoaProxies {
     }
   }
 
+  type PathPattern = string | RegExp | (string | RegExp)[];
+  type Params = Record<string, string>;
+  type Segment<S extends string> =
+    S extends `:${string}${':' | '.' | '-'}${string}` ? Params :
+    S extends `:${infer Name}?` ? Partial<Record<Name, string>> :
+    S extends `:${infer Name}*` ? Partial<Record<Name, string[]>> :
+    S extends `:${infer Name}+` ? Record<Name, string[]> :
+    S extends `:${infer Name}` ? Record<Name, string> :
+    S extends `${string}${':' | '*'}${string}` ? Params : {};
+
+  // Complex captures, mixed segments and dynamic routes retain legacy typing.
+  type RouteParams<Path> = Path extends string
+    ? string extends Path ? Params
+      : Path extends `${string}${'(' | ')' | '\\'}${string}` ? Params
+      : Path extends `${infer Head}/${infer Rest}` ? Segment<Head> & RouteParams<Rest>
+      : Segment<Path>
+    : Params;
+
   type OptionsResult<FullContextT> = IBaseKoaProxiesOptions<FullContextT> | string | false;
 
-  type IKoaProxiesOptionsFunc<FullContextT = Koa.Context> = (
-    params: { [key: string]: string }, ctx: FullContextT
+  type IKoaProxiesOptionsFunc<FullContextT = Koa.Context, ParamsT = Params> = (
+    params: ParamsT, ctx: FullContextT
   ) => OptionsResult<FullContextT> | Promise<OptionsResult<FullContextT>>;
 
-  type IKoaProxiesOptions<FullContextT = Koa.Context> = string | IBaseKoaProxiesOptions<FullContextT> | IKoaProxiesOptionsFunc<FullContextT>;
+  type IKoaProxiesOptions<FullContextT = Koa.Context, ParamsT = Params> = string | IBaseKoaProxiesOptions<FullContextT> | IKoaProxiesOptionsFunc<FullContextT, ParamsT>;
 }
 
 export = KoaProxies;

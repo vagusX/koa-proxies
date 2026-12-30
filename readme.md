@@ -188,6 +188,12 @@ the proxy tunnels both directions until the connection closes.
 
 ### TypeScript
 
+Literal routes infer named parameters in the options callback (TypeScript
+4.1+). For example, `proxy('/users/:id/:files*', params => ...)` gives
+`id: string` and `files?: string[]`. Use `:id?` for an optional string or
+`:files+` for a required array. Dynamic strings, regular expressions, arrays,
+complex patterns and explicit state/context overloads retain dictionary typing.
+
 Pass your application's state and context types to type the options and logging
 callbacks, as well as the returned middleware:
 

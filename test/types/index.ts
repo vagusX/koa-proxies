@@ -137,3 +137,30 @@ httpServer.on('upgrade', wsRoute.upgrade);
 httpServer.on('upgrade', proxy.upgrade(typedApp, wsRoute, typedMiddleware));
 // @ts-expect-error Ordinary Koa middleware does not handle upgrades.
 proxy.upgrade(typedApp, middleware);
+
+proxy('/users/:id/:page?', async (params, ctx) => {
+  const id: string = params.id;
+  const page: string | undefined = params.page;
+  // @ts-expect-error Optional captures may be absent.
+  params.page.toUpperCase();
+  // @ts-expect-error Misspelled route keys must be rejected.
+  params.userId;
+  return 'http://localhost/' + id;
+});
+proxy('/files/:path+', params => {
+  const parts: string[] = params.path;
+  // @ts-expect-error Repeated parameters are arrays.
+  params.path.toUpperCase();
+  return false;
+});
+proxy('/files/:path*', params => {
+  const parts: string[] | undefined = params.path;
+  // @ts-expect-error Zero repetitions omit the parameter.
+  params.path.join('/');
+  return false;
+});
+declare const dynamic: string;
+proxy(dynamic, params => params.any);
+proxy(/(.*)/, params => params[0]);
+proxy(['/one/:x', '/two/:y'], params => params.x || params.y);
+proxy('/items/:id(\\d+)', params => params.id);
