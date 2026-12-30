@@ -250,8 +250,9 @@ online into an empty directory, ignoring both lockfiles and installed trees.
 Development tools come from a separate, daily, unpinned installation.
 A cache miss or a master push also resolves all dev dependencies from scratch.
 Cache keys include the suite, runtime, manifests, lockfiles and UTC date.
-Node 18 and 24 also test Koa 3 in a separate checkout. TypeScript checks
-run independently so compilers do not compete with HTTP fixtures.
+Node 18 shares the Koa 3 fixture with the compiler checks. Node 24 runs
+the compiler checks separately to avoid delaying coverage uploads. Each
+compiler configuration uses its own incremental build metadata.
 
 The second install ignores the repository lockfile and resolves the ranges in
 `package.json`. Failures in either installation mode fail CI. A library's
