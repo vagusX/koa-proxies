@@ -180,6 +180,8 @@ module.exports = (path, options) => {
 
       function fail (error, status, target) {
         if (!requests.has(req)) return
+        // Older Node versions can report the outgoing error before res.close.
+        if (req.aborted || res.destroyed) return onClose()
         const upstream = state.upstream
         cleanup()
         try {

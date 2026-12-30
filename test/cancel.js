@@ -7,7 +7,8 @@ const { startServer, closeServer } = require('./util')
 describe('client cancellation', () => {
   for (const streaming of [false, true]) {
     it('closes the upstream ' + (streaming ? 'mid-stream' : 'while waiting for headers'), async () => {
-      let client, server, response, failure
+      let client, server, response, settle
+      const failure = new Promise(resolve => { settle = resolve })
       let ready
       const started = new Promise(resolve => { ready = resolve })
       const upstream = await startServer(ctx => {
@@ -18,7 +19,7 @@ describe('client cancellation', () => {
       })
       try {
         server = await startServer(async (ctx, next) => {
-          try { await next() } catch (error) { failure = error }
+          try { await next(); settle() } catch (error) { settle(error) }
         }, proxy('/', 'http://127.0.0.1:' + upstream.address().port))
         client = http.get({ host: '127.0.0.1', port: server.address().port, agent: false })
         client.on('error', () => {})
@@ -32,7 +33,7 @@ describe('client cancellation', () => {
         const closed = once(response, 'close')
         client.destroy()
         await closed
-        assert.ok(failure.message.includes('Http response closed'))
+        assert.ok((await failure).message.includes('Http response closed'))
         assert.strictEqual(response.finished, false)
       } finally {
         if (client) client.destroy()
