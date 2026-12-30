@@ -5,8 +5,11 @@ set -euo pipefail
 run_suite() (
   export PATH="$RUNNER_TEMP/node/bin:$PATH"
   version=$(node --version)
-  [[ "$version" == v"${1%.x}".* ]]
-  echo "Running $version (cache hit: ${CACHE_HIT:-false})" >> "$GITHUB_STEP_SUMMARY"
+  if [[ "$version" != v"${1%.x}".* ]]; then
+    echo "::error::Expected Node $1 but found $version"
+    exit 1
+  fi
+  echo "Running $version (cache hit: ${CACHE_HIT:-false})" | tee -a "$GITHUB_STEP_SUMMARY"
   bash .github/scripts/test-runtime.sh
 )
 
@@ -24,9 +27,15 @@ fi
 status=0
 run_suite "$PRIMARY" &
 primary_pid=$!
-wait "$primary_pid" || status=$?
+wait "$primary_pid" || {
+  status=$?
+  echo "::error::Node $PRIMARY checks failed"
+}
 if [[ -n "$SECOND" ]]; then
-  wait "$second_pid" || status=$?
+  wait "$second_pid" || {
+    status=$?
+    echo "::error::Node $SECOND checks failed"
+  }
   echo "::group::Node $SECOND"
   cat "$RUNNER_TEMP/second.log"
   echo "::endgroup::"
