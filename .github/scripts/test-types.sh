@@ -11,6 +11,7 @@ check_types() {
     cd test/types
     for config in tsconfig.json tsconfig.legacy.json; do
       node_modules/.bin/tsc -p "$config" --incremental --tsBuildInfoFile "node_modules/$config.tsbuildinfo"
+      echo "Compiled $config against $1 fixture"
     done
   )
 }
@@ -24,7 +25,7 @@ if [[ "$(node -p 'process.versions.node.split(".")[0]')" == 24 ]]; then
   (
     if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts --prefix test/types; fi
     check_koa_types "$(node -p "require('./test/types/package.json').devDependencies['@types/koa']")"
-    check_types
+    check_types "Koa 2"
   ) &
   locked_pid=$!
 fi
@@ -41,6 +42,7 @@ if [[ "$CACHE_HIT" != true ]]; then
   npm install --ignore-scripts --prefix test/types --no-save --package-lock=false @types/koa@3.0.3
 fi
 check_koa_types 3.0.3
-check_types
+check_types "Koa 3"
 wait "$sample_pid"
+echo "Compiled Koa 3 sample"
 if [[ -n "${locked_pid:-}" ]]; then wait "$locked_pid"; fi
