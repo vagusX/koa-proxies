@@ -13,6 +13,10 @@ permissions:
 env:
   DISABLE_V8_COMPILE_CACHE: '1'
 
+  npm_config_audit: 'false'
+  npm_config_fund: 'false'
+  npm_config_maxsockets: '50'
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,9 +31,17 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: ${{ matrix.node-version }}
-        cache: npm
-    - run: npm ci
-    - run: npm run ci
+    - uses: actions/cache@v4
+      id: deps
+      with:
+        path: |
+          node_modules
+          ~/.npm/_cacache
+        key: runtime-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
+    - name: Test locked and fresh dependencies in parallel
+      env:
+        CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
+      run: bash .github/scripts/test-runtime.sh
     - name: Upload coverage to Codecov
       if: matrix.node-version == '24.x'
       uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
@@ -46,22 +58,6 @@ jobs:
         name: coverage
         path: coverage/
 
-  fresh-dependencies:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: [12.x, 14.x, 16.x, 18.x, 20.x, 22.x, 24.x]
-    steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node-version }}
-    # A clean checkout has no node_modules or hidden install lockfile.
-    # Ignore the committed lockfile and resolve the declared dependency ranges.
-    - run: npm install --package-lock=false
-    - run: npm run ci
-
   koa3:
     runs-on: ubuntu-latest
     strategy:
@@ -74,18 +70,12 @@ jobs:
       with:
         node-version: ${{ matrix.node-version }}
         cache: npm
-    - run: npm ci
-    - run: npm install --no-save --package-lock=false koa@3.0.1
-    - run: npm run ci
-    - name: Check Koa 3 type declarations
-      run: |
-        npm ci --prefix test/types
-        npm install --prefix test/types --no-save --package-lock=false @types/koa@3.0.3
-        npm run test:types
-    - name: Check the Koa 3 TypeScript sample
-      run: |
-        npm install --prefix samples/ts --package-lock=false
-        npm exec --prefix samples/ts -- tsc --project samples/ts/tsconfig.json --noEmit
+        cache-dependency-path: |
+          package.json
+          samples/ts/package.json
+          test/types/package.json
+    - name: Test Koa 3, declarations and sample in parallel
+      run: bash .github/scripts/test-koa3.sh
 
   types:
     runs-on: ubuntu-latest
@@ -96,5 +86,5 @@ jobs:
         node-version: 24.x
         cache: npm
         cache-dependency-path: test/types/package-lock.json
-    - run: npm ci --prefix test/types
+    - run: npm ci --ignore-scripts --prefix test/types
     - run: npm run test:types
