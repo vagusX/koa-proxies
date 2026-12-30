@@ -12,7 +12,9 @@ permissions:
 # ESLint 6 loads v8-compile-cache, which parses require(ESM) files as CJS.
 env:
   DISABLE_V8_COMPILE_CACHE: '1'
-
+  # Resolve from scratch on every run. Refresh registry metadata daily on
+  # PRs, and always use npm's online freshness checks on master.
+  npm_config_prefer_offline: ${{ github.event_name == 'pull_request' }}
   npm_config_audit: 'false'
   npm_config_fund: 'false'
   npm_config_maxsockets: '50'
@@ -31,13 +33,15 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: ${{ matrix.node-version }}
+    - id: date
+      run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
       id: deps
       with:
         path: |
           node_modules
           ~/.npm/_cacache
-        key: runtime-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
+        key: runtime-v2-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
     - name: Test locked and fresh dependencies in parallel
       env:
         CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
@@ -69,11 +73,12 @@ jobs:
     - uses: actions/setup-node@v4
       with:
         node-version: ${{ matrix.node-version }}
-        cache: npm
-        cache-dependency-path: |
-          package.json
-          samples/ts/package.json
-          test/types/package.json
+    - id: date
+      run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: ~/.npm/_cacache
+        key: koa3-${{ steps.date.outputs.day }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'samples/ts/package.json', 'test/types/package.json') }}
     - name: Test Koa 3, declarations and sample in parallel
       run: bash .github/scripts/test-koa3.sh
 
