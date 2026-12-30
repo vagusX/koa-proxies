@@ -244,7 +244,7 @@ npm install --package-lock=false
 npm run ci
 ```
 
-Linux x64 runs Node 18, 22 and 24. Linux ARM64 runs Node 12, 14, 16 and 20.
+Linux x64 runs Node 22 and 24. Linux ARM64 runs Node 12, 14, 16, 18 and 20.
 Each runtime job runs locked and fresh suites in separate project directories.
 On a warm PR run, npm still installs the package's direct dependencies and Koa
 online into an empty directory, ignoring both lockfiles and installed trees.
