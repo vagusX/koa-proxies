@@ -15,9 +15,15 @@ check_types() {
   )
 }
 
+# Fail if npm resolved a different declaration major in either fixture.
+check_koa_types() {
+  node -e "require('assert').strictEqual(require('./test/types/node_modules/@types/koa/package.json').version, process.argv[1])" "$1"
+}
+
 if [[ "$(node -p 'process.versions.node.split(".")[0]')" == 24 ]]; then
   (
     if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts --prefix test/types; fi
+    check_koa_types "$(node -p "require('./test/types/package.json').devDependencies['@types/koa']")"
     check_types
   ) &
   locked_pid=$!
@@ -34,6 +40,7 @@ sample_pid=$!
 if [[ "$CACHE_HIT" != true ]]; then
   npm install --ignore-scripts --prefix test/types --no-save --package-lock=false @types/koa@3.0.3
 fi
+check_koa_types 3.0.3
 check_types
 wait "$sample_pid"
 if [[ -n "${locked_pid:-}" ]]; then wait "$locked_pid"; fi
