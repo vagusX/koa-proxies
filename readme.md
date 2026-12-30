@@ -244,7 +244,10 @@ npm install --package-lock=false
 npm run ci
 ```
 
-Each runtime job runs locked and fresh suites in separate project directories.
+Five runners cover seven Node versions. Node 12 and 14 share a runner, as
+do 16 and 20. Each version uses its own Node distribution, project directories,
+installed dependencies and coverage output for the locked and fresh suites.
+A failure in either version fails the job.
 On a warm PR run, npm still installs the package's direct dependencies and Koa
 online into an empty directory, ignoring both lockfiles and installed trees.
 Development tools come from a separate, daily, unpinned installation.
