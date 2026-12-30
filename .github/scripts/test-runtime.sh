@@ -66,10 +66,15 @@ npm run ci
 # Preserve failures from every background process while keeping output grouped.
 status=0
 collect() {
-  wait "$1" || status=$?
+  local rc=0
+  wait "$1" || rc=$?
   echo "::group::$2"
   cat "$RUNNER_TEMP/$2.log"
   echo "::endgroup::"
+  if ((rc)); then
+    echo "::error::$2 checks failed with status $rc"
+    status=$rc
+  fi
 }
 collect "$fresh_pid" fresh
 if [[ -n "${koa_pid:-}" ]]; then collect "$koa_pid" koa3; fi
