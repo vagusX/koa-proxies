@@ -36,8 +36,9 @@ NODE
     # Lint uses the same sources and dev tools as the cold path.
     npm run lint &
     lint_pid=$!
-    npm test
-    npm run coverage
+    # Emit the same three reports in the test process instead of starting
+    # another npm + nyc process to read back the raw coverage files.
+    nyc --reporter=text --reporter=lcov --reporter=html mocha
     wait "$lint_pid"
   else
     npm run ci
