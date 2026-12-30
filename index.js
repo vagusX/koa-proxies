@@ -63,6 +63,8 @@ function errorStatus (error) {
 
 proxy.on('proxyReq', (outgoing, req, res, options) => {
   const state = requests.get(req)
+  if (res.destroyed) return outgoing.destroy()
+  if (state) state.outgoing = outgoing
   if (state && options.proxyTimeout) {
     // http-proxy aborts the request on timeout, often producing ECONNRESET.
     outgoing.prependOnceListener('timeout', () => { state.timedOut = true })
@@ -71,7 +73,10 @@ proxy.on('proxyReq', (outgoing, req, res, options) => {
 })
 proxy.on('proxyRes', (upstream, req, res) => {
   const state = requests.get(req)
-  if (!state) return
+  if (!state) {
+    if (res.destroyed) upstream.destroy()
+    return
+  }
   state.upstream = upstream
   upstream.once('aborted', () => {
     const error = new Error('Upstream response aborted')
@@ -162,6 +167,9 @@ module.exports = (path, options) => {
 
       function onClose () {
         cleanup()
+        // A completed GET no longer emits req.aborted when its reader goes away.
+        if (state.upstream) state.upstream.destroy()
+        if (state.outgoing) state.outgoing.destroy()
         reject(new Error(`Http response closed while proxying ${req.oldPath}`))
       }
 
