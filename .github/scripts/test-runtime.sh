@@ -54,10 +54,8 @@ if [[ "$major" == 18 || "$major" == 24 ]]; then
   git archive HEAD | tar -x -C "$koa"
   (cd "$koa" && bash .github/scripts/test-koa3.sh) >"$RUNNER_TEMP/koa3.log" 2>&1 &
   koa_pid=$!
-  if [[ "$major" == 18 ]]; then
-    bash .github/scripts/test-types.sh >"$RUNNER_TEMP/types.log" 2>&1 &
-    types_pid=$!
-  fi
+  bash .github/scripts/test-types.sh >"$RUNNER_TEMP/types.log" 2>&1 &
+  types_pid=$!
 fi
 
 if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts; fi
@@ -77,6 +75,8 @@ collect() {
   fi
 }
 collect "$fresh_pid" fresh
-if [[ -n "${koa_pid:-}" ]]; then collect "$koa_pid" koa3; fi
-if [[ -n "${types_pid:-}" ]]; then collect "$types_pid" types; fi
+if [[ -n "${koa_pid:-}" ]]; then
+  collect "$koa_pid" koa3
+  collect "$types_pid" types
+fi
 exit "$status"

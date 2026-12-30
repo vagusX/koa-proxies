@@ -3,8 +3,6 @@ set -euo pipefail
 
 # Keep Koa 2 and Koa 3 declarations in separate trees.
 koa="$RUNNER_TEMP/koa3"
-mkdir -p "$koa"
-if [[ ! -f "$koa/package.json" ]]; then git archive HEAD | tar -x -C "$koa"; fi
 
 # Each compiler maintains its own input hashes. A changed declaration or
 # test invalidates TypeScript's cached diagnostics.

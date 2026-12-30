@@ -6,34 +6,30 @@ on:
   pull_request:
     branches: [ master ]
 
+# Do not queue redundant checks for outdated PR revisions.
+concurrency:
+  group: node-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 # ESLint 6 loads v8-compile-cache, which parses require(ESM) files as CJS.
 env:
   DISABLE_V8_COMPILE_CACHE: '1'
-  npm_config_audit: 'false'
-  npm_config_fund: 'false'
-  npm_config_maxsockets: '50'
-
-# Do not queue redundant checks for outdated PR revisions.
-concurrency:
-  group: node-ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+      npm_config_maxsockets: '50'
     strategy:
       fail-fast: false
       matrix:
         # Keep older downstream runtimes covered as well as modern Node releases.
         node-version: [24.x, 18.x, 12.x, 14.x, 16.x, 20.x, 22.x]
-        # Node 18 can share the Koa 3 tree with its compiler checks. Keep
-        # Node 24 types separate so they do not delay coverage uploads.
-        suite: [runtime]
-        include:
-          - { node-version: 24.x, suite: types }
     steps:
     - uses: actions/checkout@v4
       with:
@@ -51,7 +47,7 @@ jobs:
           ${{ runner.temp }}/koa3/samples/ts/node_modules
           ${{ runner.temp }}/koa3/test/types/node_modules
           test/types/node_modules
-        key: suites-v4-${{ matrix.node-version == '18.x' && 'combined' || matrix.suite }}-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
+        key: suites-v4-${{ (matrix.node-version == '18.x' || matrix.node-version == '24.x') && 'combined' || 'runtime' }}-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
     - uses: actions/setup-node@v4
       if: steps.deps.outputs.cache-hit != 'true'
       with:
@@ -68,14 +64,15 @@ jobs:
           cp -a "$prefix/bin/node" "$prefix/bin/npm" "$prefix/bin/npx" "$dist/bin"
           cp -a "$prefix/lib/node_modules/npm" "$dist/lib/node_modules/"
         fi
-    - name: Run ${{ matrix.suite }} checks
+    - name: Run locked, fresh and compatibility checks
       env:
         CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
       run: |
         node -e "require('assert').strictEqual(process.versions.node.split('.')[0], '${{ matrix.node-version }}'.split('.')[0])"
-        bash .github/scripts/test-${{ matrix.suite }}.sh
+        bash .github/scripts/test-runtime.sh
+    # Keep reporting off the two compiler runners. Every runtime still checks coverage.
     - name: Upload coverage to Codecov
-      if: matrix.node-version == '24.x' && matrix.suite == 'runtime'
+      if: matrix.node-version == '22.x'
       uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
       env:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
@@ -84,7 +81,7 @@ jobs:
         disable_search: true
         fail_ci_if_error: true
     - name: Save coverage
-      if: matrix.node-version == '24.x' && matrix.suite == 'runtime'
+      if: matrix.node-version == '22.x'
       uses: actions/upload-artifact@v4
       with:
         name: coverage
