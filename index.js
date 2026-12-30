@@ -4,7 +4,7 @@
 const { URL } = require('url')
 const HttpProxy = require('http-proxy')
 const httpProxyCommonUtil = require('http-proxy/lib/http-proxy/common')
-const pathMatch = require('path-match')
+const compile = require('path-to-regexp')
 const url = require('url')
 const createUpgrades = require('./upgrade')
 
@@ -14,22 +14,33 @@ const createUpgrades = require('./upgrade')
 
 const proxy = HttpProxy.createProxyServer()
 const upgrades = createUpgrades(proxy, errorStatus)
-const route = pathMatch({
-  // path-to-regexp options
-  sensitive: false,
-  strict: false,
-  end: false
-})
+function copyPattern (path) {
+  return path instanceof RegExp ? new RegExp(path) : path
+}
 
 function createMatcher (path) {
-  // path-match calls RegExp.exec and attaches keys to the supplied pattern.
-  // Keep a private copy so matching cannot change the caller's lastIndex.
-  const pattern = path instanceof RegExp ? new RegExp(path) : path
-  const match = route(pattern)
-  if (!(pattern instanceof RegExp) || (!pattern.global && !pattern.sticky)) return match
+  const keys = []
+  const pattern = Array.isArray(path) ? path.map(copyPattern) : copyPattern(path)
+  const regex = compile(pattern, keys, { sensitive: false, strict: false, end: false })
   return pathname => {
-    pattern.lastIndex = 0
-    return match(pathname)
+    regex.lastIndex = 0
+    const captures = regex.exec(pathname)
+    if (!captures) return false
+    const params = {}
+    keys.forEach((key, index) => {
+      const raw = captures[index + 1]
+      if (!raw) return
+      let decoded
+      try {
+        decoded = decodeURIComponent(raw)
+      } catch (error) {
+        throw Object.assign(new URIError('failed to decode param "' + raw + '"'), {
+          status: 400, statusCode: 400, expose: true
+        })
+      }
+      params[key.name] = key.repeat ? decoded.split(key.delimiter) : decoded
+    })
+    return params
   }
 }
 
