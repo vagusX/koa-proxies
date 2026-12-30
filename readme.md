@@ -209,6 +209,16 @@ These types describe fields provided by your application; they do not create or
 validate those fields at runtime. Existing calls without type arguments and
 options callbacks returning `false` remain supported.
 
+### Forwarding a parsed request body
+
+Place the proxy before body parsing to stream uploads. If an earlier middleware
+already consumed the request, opt in with `body: ctx => ctx.request.body`.
+The callback may be async. Objects use JSON or URL-encoded form serialization
+according to Content-Type. Strings and Buffers are sent verbatim. Return
+`undefined` to leave the stream alone. Multipart uploads always use the
+original stream. Keep multipart parsers after the proxy and do not combine
+`body` with `buffer`.
+
 ### Attention
 
 Please make sure that `koa-proxies` is in front of `koa-bodyparser` to avoid this [issue 55](https://github.com/vagusX/koa-proxies/issues/55)

@@ -20,6 +20,7 @@ declare namespace KoaProxies {
 
   interface IBaseKoaProxiesOptions<FullContextT = Koa.Context> extends Server.ServerOptions {
     target: string;
+    body?: (ctx: FullContextT) => unknown;
     logs?: boolean | ((ctx: FullContextT, target: string) => void);
     rewrite?: (path: string, ctx: FullContextT) => string;
     events?: {

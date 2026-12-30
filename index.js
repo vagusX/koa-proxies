@@ -6,6 +6,7 @@ const HttpProxy = require('http-proxy')
 const httpProxyCommonUtil = require('http-proxy/lib/http-proxy/common')
 const pathMatch = require('path-match')
 const url = require('url')
+const requestBody = require('./request-body')
 const createUpgrades = require('./upgrade')
 
 /**
@@ -134,7 +135,7 @@ module.exports = (path, options) => {
   }
 
   function prepare (ctx, opts) {
-    const { logs, rewrite, events, ...httpProxyOpts } = opts
+    const { logs, rewrite, events, body, ...httpProxyOpts } = opts
     ctx.req.oldPath = ctx.req.url
     if (typeof rewrite === 'function') ctx.req.url = rewrite(ctx.req.url, ctx)
     if (logs) {
@@ -149,6 +150,10 @@ module.exports = (path, options) => {
     if (ctx.res.destroyed || ctx.res.writableEnded || ctx.req.aborted) return
     if (!opts) return next()
     const { events, httpProxyOpts } = prepare(ctx, opts)
+    if (opts.body) {
+      await requestBody(ctx, opts.body, httpProxyOpts)
+      if (ctx.res.destroyed || ctx.res.writableEnded || ctx.req.aborted) return
+    }
     return new Promise((resolve, reject) => {
       const { req, res } = ctx
       const state = { events, fail }
