@@ -18,6 +18,10 @@ git archive HEAD | tar -x -C "$fresh"
 
 test_fresh() {
   cd "$fresh"
+  if [[ -e node_modules ]]; then
+    echo "::error::Fresh dependency checks require an empty install directory"
+    exit 1
+  fi
   if [[ "$CACHE_HIT" == true && "$GITHUB_EVENT_NAME" == pull_request ]]; then
     # Use the day's separately installed dev tools from the parent directory.
     # Resolve all consumer dependencies, including Koa, online in a clean tree.
@@ -35,7 +39,7 @@ NODE
   node <<'NODE'
 const fs = require('fs')
 const pkg = require('./package.json')
-for (const name of Object.keys(pkg.dependencies).concat('koa')) {
+for (const name of new Set([...Object.keys(pkg.dependencies), 'koa'])) {
   const manifest = JSON.parse(fs.readFileSync('node_modules/' + name + '/package.json'))
   console.log('Testing %s@%s', name, manifest.version)
 }
