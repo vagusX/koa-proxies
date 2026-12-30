@@ -73,6 +73,14 @@ proxy.on('proxyRes', (upstream, req, res) => {
   const state = requests.get(req)
   if (!state) return
   state.upstream = upstream
+  if (state.metrics) {
+    state.metrics.upstreamDuration = elapsed(state.start)
+    if (!state.manual) {
+      const metrics = state.metrics
+      metrics.bytesReceived = 0
+      upstream.on('data', chunk => { metrics.bytesReceived += Buffer.byteLength(chunk) })
+    }
+  }
   upstream.once('aborted', () => {
     const error = new Error('Upstream response aborted')
     error.code = 'ECONNRESET'
@@ -140,6 +148,7 @@ module.exports = (path, options) => {
     if (logs) {
       typeof logs === 'function' ? logs(ctx, opts.target || opts.forward) : logger(ctx, httpProxyOpts)
     }
+    delete httpProxyOpts.onComplete
     return { events, httpProxyOpts }
   }
 
@@ -152,7 +161,26 @@ module.exports = (path, options) => {
     return new Promise((resolve, reject) => {
       const { req, res } = ctx
       const state = { events, fail }
+      if (typeof opts.onComplete === 'function') {
+        state.start = process.hrtime()
+        state.manual = httpProxyOpts.selfHandleResponse
+        state.metrics = { originalUrl: req.oldPath, targetUrl: destination(ctx, httpProxyOpts) }
+      }
       requests.set(req, state)
+
+      function complete (outcome, error) {
+        const result = state.metrics
+        if (!result) return
+        state.metrics = null
+        Object.assign(result, { duration: elapsed(state.start), statusCode: res.statusCode, outcome, error })
+        // A metrics backend failure must not alter the HTTP response.
+        const report = err => ctx.app.emit('error', err, ctx)
+        try {
+          Promise.resolve(opts.onComplete(result, ctx)).catch(report)
+        } catch (err) {
+          report(err)
+        }
+      }
 
       function cleanup () {
         requests.delete(req)
@@ -162,11 +190,14 @@ module.exports = (path, options) => {
 
       function onClose () {
         cleanup()
-        reject(new Error(`Http response closed while proxying ${req.oldPath}`))
+        const error = new Error(`Http response closed while proxying ${req.oldPath}`)
+        complete('aborted', error)
+        reject(error)
       }
 
       function onFinish () {
         cleanup()
+        complete('success')
         resolve()
       }
 
@@ -190,6 +221,8 @@ module.exports = (path, options) => {
           resolve()
         } catch (err) {
           reject(err)
+        } finally {
+          complete(state.timedOut || status === 504 ? 'timeout' : 'error', error)
         }
       }
 
@@ -201,6 +234,7 @@ module.exports = (path, options) => {
         })
       } catch (error) {
         cleanup()
+        complete('error', error)
         reject(error)
       }
     })
@@ -212,7 +246,12 @@ module.exports = (path, options) => {
 module.exports.proxy = proxy
 module.exports.upgrade = upgrades.handler
 
-function logger (ctx, httpProxyOpts) {
+function elapsed (start) {
+  const [seconds, nanos] = process.hrtime(start)
+  return seconds * 1000 + nanos / 1e6
+}
+
+function destination (ctx, httpProxyOpts) {
   // Because the proxying is done by http-proxy, Getting correct proxied url needs imitating the behavior of http-proxy. **BE CAUTION** that here we rely on inner implementation of http-proxy.
   // See https://github.com/http-party/node-http-proxy/blob/master/lib/http-proxy/common.js#L33
   const outgoing = {}
@@ -226,6 +265,14 @@ function logger (ctx, httpProxyOpts) {
       ? `unix:${outgoing.socketPath}:${outgoing.path}`
       : new URL('', `${httpProxyOpts2.target.protocol || 'http:'}//${outgoing.host || outgoing.hostname}${outgoing.path}`)
   } catch (err) {
+    return undefined
+  }
+  return String(dest)
+}
+
+function logger (ctx, httpProxyOpts) {
+  const dest = destination(ctx, httpProxyOpts)
+  if (!dest) {
     console.error('Error occurs when logging. Please check if target is a valid URL.')
   }
   console.log('%s - %s %s proxy to -> %s', new Date().toISOString(), ctx.req.method, ctx.req.oldPath, `${dest || httpProxyOpts.target || httpProxyOpts.forward}`)

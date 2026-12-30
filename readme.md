@@ -262,3 +262,18 @@ Type declaration checks use a separate modern toolchain; see
 [test/types](test/types/README.md) for the locked setup and commands.
 
 [![JavaScript Style Guide](https://cdn.rawgit.com/feross/standard/master/badge.svg)](https://github.com/feross/standard)
+
+### HTTP completion metrics
+
+Set `onComplete(result, ctx)` to observe each proxied HTTP request once. The
+hook runs at response finish, failure, timeout or client disconnect. Bypassed
+requests and WebSocket upgrades are excluded. Observer errors go to the Koa
+app's error event and do not delay the response.
+
+`result` contains `originalUrl`, the computed `targetUrl` when available,
+`statusCode` at completion, `outcome` (success, error, timeout or aborted),
+and the optional `error`. Success includes upstream HTTP error statuses.
+`duration` measures proxy time in milliseconds, excluding options lookup.
+`upstreamDuration` measures time to upstream headers. `bytesReceived` counts
+upstream body bytes for automatic streaming only. Avoid logging query strings
+with sensitive values.
