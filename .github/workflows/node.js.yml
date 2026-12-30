@@ -60,8 +60,15 @@ jobs:
       if: steps.deps.outputs.cache-hit != 'true'
       with:
         node-version: ${{ matrix.node-version }}
-    - if: steps.deps.outputs.cache-hit != 'true'
-      run: bash .github/scripts/stage-node.sh "$RUNNER_TEMP/node"
+    - name: Stage Node and npm for the next run
+      if: steps.deps.outputs.cache-hit != 'true'
+      run: |
+        # Keep the matching Node and npm from setup-node without headers or manuals.
+        prefix=$(node -p "require('path').resolve(process.execPath, '../..')")
+        dist="$RUNNER_TEMP/node"
+        mkdir -p "$dist/bin" "$dist/lib/node_modules"
+        cp -a "$prefix/bin/node" "$prefix/bin/npm" "$prefix/bin/npx" "$dist/bin"
+        cp -a "$prefix/lib/node_modules/npm" "$dist/lib/node_modules/"
     - name: Run locked, fresh and compatibility checks
       env:
         CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}

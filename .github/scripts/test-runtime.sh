@@ -61,7 +61,14 @@ if [[ "$major" == 18 || "$major" == 24 ]]; then
   koa="$RUNNER_TEMP/koa3"
   mkdir -p "$koa"
   git archive HEAD | tar -x -C "$koa"
-  (cd "$koa" && bash .github/scripts/test-koa3.sh) >"$RUNNER_TEMP/koa3.log" 2>&1 &
+  (
+    cd "$koa"
+    if [[ "$CACHE_HIT" != true ]]; then
+      npm install --ignore-scripts --no-save --package-lock=false koa@3.0.1
+    fi
+    node -e "require('assert').strictEqual(require('./node_modules/koa/package.json').version, '3.0.1')"
+    npm run ci
+  ) >"$RUNNER_TEMP/koa3.log" 2>&1 &
   koa_pid=$!
   if [[ "$major" == 18 ]]; then
     bash .github/scripts/test-types.sh >"$RUNNER_TEMP/types.log" 2>&1 &
