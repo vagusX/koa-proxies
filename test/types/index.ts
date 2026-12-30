@@ -55,6 +55,7 @@ typedApp.use(typedMiddleware);
 typedApp.use(middleware);
 
 proxy<State, Context>('/api', {
+  body: async ctx => ({ user: ctx.state.userId }),
   target: 'http://localhost:8000',
   logs: ctx => {
     const tenant: string = ctx.tenant;

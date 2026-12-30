@@ -32,6 +32,20 @@ describe('forwarding a parsed body', () => {
     })
   }
 
+  it('preserves the original stream when the hook declines', async () => {
+    server = await startServer(proxy('/', { target, body: () => undefined }))
+    assert.strictEqual((await request(server, '/', { method: 'POST', body: {} })).body.raw, '{}')
+  })
+
+  it('encodes an object without a content type as JSON', async () => {
+    server = await startServer(async (ctx, next) => {
+      for await (const chunk of ctx.req) assert.ok(chunk.length)
+      delete ctx.req.headers['content-type']
+      await next()
+    }, proxy('/', { target, body: () => ({ value: false }) }))
+    assert.strictEqual((await request(server, '/', { method: 'PUT', body: {} })).body.raw, '{"value":false}')
+  })
+
   it('leaves multipart on the original stream', async () => {
     server = await startServer(async (ctx, next) => {
       ctx.req.headers['content-type'] = 'multipart/form-data; boundary=foo'
