@@ -55,15 +55,21 @@ jobs:
         node-version: ${{ matrix.node-version }}
     - name: Reuse the day's Node distribution with its matching npm
       run: |
-        if [[ -d "$RUNNER_TEMP/node" ]]; then
+        if [[ -x "$RUNNER_TEMP/node/bin/node" ]]; then
           echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
         else
-          cp -a "$(dirname "$(dirname "$(node -p process.execPath)")")" "$RUNNER_TEMP/node"
+          prefix=$(node -p "require('path').resolve(process.execPath, '../..')")
+          # Only stage the runtime and npm, excluding headers and manuals.
+          dist="$RUNNER_TEMP/node"
+          mkdir -p "$dist/bin" "$dist/lib/node_modules"
+          cp -a "$prefix/bin/node" "$prefix/bin/npm" "$prefix/bin/npx" "$dist/bin"
+          cp -a "$prefix/lib/node_modules/npm" "$dist/lib/node_modules/"
         fi
     - name: Run ${{ matrix.suite }} checks
       env:
         CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
       run: |
+        node -e "require('assert').strictEqual(process.versions.node.split('.')[0], '${{ matrix.node-version }}'.split('.')[0])"
         node --version
         npm --version
         bash .github/scripts/test-${{ matrix.suite }}.sh
