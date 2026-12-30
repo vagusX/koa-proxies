@@ -78,9 +78,11 @@ if [[ "$major" == 18 || "$major" == 24 ]]; then
   types_pid=$!
 fi
 
-if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts; fi
-npm run ci
-echo "Passed locked checks" >> "$GITHUB_STEP_SUMMARY"
+(
+  if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts; fi
+  npm run ci
+) >"$RUNNER_TEMP/locked.log" 2>&1 &
+locked_pid=$!
 
 # Preserve failures from every background process while keeping output grouped.
 status=0
@@ -96,6 +98,7 @@ collect() {
     status=$rc
   fi
 }
+collect "$locked_pid" locked
 collect "$fresh_pid" fresh
 if [[ -n "${koa_pid:-}" ]]; then
   collect "$koa_pid" koa3
