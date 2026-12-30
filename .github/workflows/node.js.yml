@@ -35,6 +35,8 @@ jobs:
           - { node-version: 24.x, suite: types }
     steps:
     - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
     - id: date
       run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
@@ -70,8 +72,6 @@ jobs:
         CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
       run: |
         node -e "require('assert').strictEqual(process.versions.node.split('.')[0], '${{ matrix.node-version }}'.split('.')[0])"
-        node --version
-        npm --version
         bash .github/scripts/test-${{ matrix.suite }}.sh
     - name: Upload coverage to Codecov
       if: matrix.node-version == '24.x' && matrix.suite == 'runtime'
@@ -88,3 +88,4 @@ jobs:
       with:
         name: coverage
         path: coverage/
+        compression-level: 0

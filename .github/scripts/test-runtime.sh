@@ -28,7 +28,8 @@ NODE
 const fs = require('fs')
 const pkg = require('./package.json')
 for (const name of Object.keys(pkg.dependencies).concat('koa')) {
-  fs.accessSync('node_modules/' + name + '/package.json')
+  const manifest = JSON.parse(fs.readFileSync('node_modules/' + name + '/package.json'))
+  console.log('Testing %s@%s', name, manifest.version)
 }
 NODE
   npm run ci
