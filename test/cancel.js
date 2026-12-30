@@ -5,6 +5,16 @@ const proxy = require('..')
 const { startServer, closeServer } = require('./util')
 
 describe('client cancellation', () => {
+  it('discards late upstream events only for closed clients', () => {
+    const req = {}
+    let destroyed = 0
+    const stream = { destroy () { destroyed++ } }
+    proxy.proxy.emit('proxyReq', stream, req, { destroyed: true }, {})
+    proxy.proxy.emit('proxyRes', stream, req, { destroyed: true })
+    proxy.proxy.emit('proxyRes', stream, req, { destroyed: false })
+    assert.strictEqual(destroyed, 2)
+  })
+
   for (const streaming of [false, true]) {
     it('closes the upstream ' + (streaming ? 'mid-stream' : 'while waiting for headers'), async () => {
       let client, server, response, settle
