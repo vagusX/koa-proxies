@@ -6,6 +6,7 @@ const HttpProxy = require('http-proxy')
 const httpProxyCommonUtil = require('http-proxy/lib/http-proxy/common')
 const pathMatch = require('path-match')
 const url = require('url')
+const transform = require('./response')
 const createUpgrades = require('./upgrade')
 
 /**
@@ -81,6 +82,7 @@ proxy.on('proxyRes', (upstream, req, res) => {
   // Node can emit both aborted and error for the same truncated response.
   upstream.once('error', error => state.fail(error, 502))
   dispatch('proxyRes', upstream, req, res)
+  if (state.transform) state.transform(upstream).catch(error => state.fail(error, 502))
 })
 
 function websocketTarget (target) {
@@ -134,7 +136,7 @@ module.exports = (path, options) => {
   }
 
   function prepare (ctx, opts) {
-    const { logs, rewrite, events, ...httpProxyOpts } = opts
+    const { logs, rewrite, events, transformResponse, maxResponseBytes, ...httpProxyOpts } = opts
     ctx.req.oldPath = ctx.req.url
     if (typeof rewrite === 'function') ctx.req.url = rewrite(ctx.req.url, ctx)
     if (logs) {
@@ -152,6 +154,15 @@ module.exports = (path, options) => {
     return new Promise((resolve, reject) => {
       const { req, res } = ctx
       const state = { events, fail }
+      if (opts.transformResponse) {
+        const { transformResponse, maxResponseBytes = 1024 * 1024 } = opts
+        if (httpProxyOpts.selfHandleResponse || typeof transformResponse !== 'function' ||
+          !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1) {
+          throw new TypeError('Invalid transformResponse options')
+        }
+        httpProxyOpts.selfHandleResponse = true
+        state.transform = upstream => transform(upstream, ctx, httpProxyOpts, transformResponse, maxResponseBytes)
+      }
       requests.set(req, state)
 
       function cleanup () {
@@ -162,6 +173,7 @@ module.exports = (path, options) => {
 
       function onClose () {
         cleanup()
+        if (state.transform && state.upstream) state.upstream.destroy()
         reject(new Error(`Http response closed while proxying ${req.oldPath}`))
       }
 

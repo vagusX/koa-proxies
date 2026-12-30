@@ -22,6 +22,8 @@ declare namespace KoaProxies {
     target: string;
     logs?: boolean | ((ctx: FullContextT, target: string) => void);
     rewrite?: (path: string, ctx: FullContextT) => string;
+    maxResponseBytes?: number;
+    transformResponse?: (body: Buffer, response: IncomingMessage, ctx: FullContextT) => string | Buffer | Promise<string | Buffer>;
     events?: {
       error?: (error: any, req: IncomingMessage, res: ServerResponse) => void;
       proxyReq?: (proxyReq: ClientRequest, req: IncomingMessage, res: ServerResponse, options: Server.ServerOptions) => void;

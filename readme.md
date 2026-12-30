@@ -53,6 +53,19 @@ Here `lookupService` resolves trusted backend URLs, and earlier middleware sets
 `ctx.state.requestId`. Only the options callback is awaited. Keep `rewrite`,
 logging and event handlers synchronous.
 
+### Transforming responses
+
+Use `transformResponse: async (body, upstream, ctx) => body` to inspect or
+replace a response. The hook receives a decoded Buffer and returns a string
+or Buffer. It can save data on `ctx.state` for middleware awaiting `next()`.
+Output is uncompressed. Do not combine with `selfHandleResponse`.
+
+The default `maxResponseBytes` is 1 MiB. HEAD, bodyless statuses, partial
+responses, SSE, attachments, unsupported encodings and responses with a
+declared length over the limit stream through untouched. Unknown-length or
+decompressed bodies crossing the limit during buffering fail with 502, as do
+decoding and callback failures. Without this hook no buffering is added.
+
 ### http-proxy events
 
 ```js
