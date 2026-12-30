@@ -34,8 +34,11 @@ jobs:
     - uses: actions/checkout@v4
       with:
         persist-credentials: false
-    - id: date
-      run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+    - name: Select cache scope for this suite
+      id: date
+      env:
+        PROFILE: ${{ (matrix.node-version == '18.x' || matrix.node-version == '24.x') && 'combined' || 'runtime' }}
+      run: echo "scope=$PROFILE-$(date -u +%F)" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
       id: deps
       with:
@@ -47,7 +50,7 @@ jobs:
           ${{ runner.temp }}/koa3/samples/ts/node_modules
           ${{ runner.temp }}/koa3/test/types/node_modules
           test/types/node_modules
-        key: suites-v4-${{ (matrix.node-version == '18.x' || matrix.node-version == '24.x') && 'combined' || 'runtime' }}-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
+        key: suites-v4-${{ steps.date.outputs.scope }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
     - uses: actions/setup-node@v4
       if: steps.deps.outputs.cache-hit != 'true'
       with:
