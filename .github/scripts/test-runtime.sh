@@ -23,6 +23,14 @@ NODE
     export PATH="$tools/node_modules/.bin:$PATH"
   fi
   npm install --ignore-scripts --package-lock=false
+  # A missing direct dependency must not fall back to a dev tool's copy.
+  node <<'NODE'
+const fs = require('fs')
+const pkg = require('./package.json')
+for (const name of Object.keys(pkg.dependencies).concat('koa')) {
+  fs.accessSync('node_modules/' + name + '/package.json')
+}
+NODE
   npm run ci
   if [[ "$CACHE_HIT" != true ]]; then
     mv node_modules "$tools/node_modules"

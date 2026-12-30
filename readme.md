@@ -244,6 +244,14 @@ npm install --package-lock=false
 npm run ci
 ```
 
+Each CI job runs locked and fresh suites in separate project directories.
+On a warm PR run, npm still installs the package's direct dependencies and Koa
+online into an empty directory, ignoring both lockfiles and installed trees.
+Development tools come from a separate, daily, unpinned installation.
+A cache miss or a master push also resolves all dev dependencies from scratch.
+Cache keys include the runtime, manifests, lockfiles and UTC date. The Node 18
+and 24 jobs also test Koa 3 in a separate checkout.
+
 The second install ignores the repository lockfile and resolves the ranges in
 `package.json`. Failures in either installation mode fail CI. A library's
 lockfile does not constrain its consumers' dependency versions: these checks
