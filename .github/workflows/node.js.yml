@@ -12,9 +12,6 @@ permissions:
 # ESLint 6 loads v8-compile-cache, which parses require(ESM) files as CJS.
 env:
   DISABLE_V8_COMPILE_CACHE: '1'
-  # Resolve from scratch on every run. Refresh registry metadata daily on
-  # PRs, and always use npm's online freshness checks on master.
-  npm_config_prefer_offline: ${{ github.event_name == 'pull_request' }}
   npm_config_audit: 'false'
   npm_config_fund: 'false'
   npm_config_maxsockets: '50'
@@ -45,9 +42,13 @@ jobs:
       with:
         path: |
           node_modules
-          ~/.npm/_cacache
-        key: runtime-v2-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
-    - name: Test locked and fresh dependencies in parallel
+          ${{ runner.temp }}/tools/node_modules
+          ${{ runner.temp }}/koa3/node_modules
+          ${{ runner.temp }}/koa3/samples/ts/node_modules
+          ${{ runner.temp }}/koa3/test/types/node_modules
+          test/types/node_modules
+        key: suites-v3-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
+    - name: Test locked and fresh dependencies and applicable Koa 3 and type suites
       env:
         CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
       run: bash .github/scripts/test-runtime.sh
@@ -66,41 +67,3 @@ jobs:
       with:
         name: coverage
         path: coverage/
-
-  koa3:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: [18.x, 24.x]
-    steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node-version }}
-    - id: date
-      run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v4
-      id: koa
-      with:
-        path: |
-          node_modules
-          samples/ts/node_modules
-          test/types/node_modules
-        key: koa3-installed-${{ steps.date.outputs.day }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'samples/ts/package.json', 'test/types/package.json') }}
-    - name: Test Koa 3, declarations and sample in parallel
-      env:
-        CACHE_HIT: ${{ steps.koa.outputs.cache-hit }}
-      run: bash .github/scripts/test-koa3.sh
-
-  types:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
-      with:
-        node-version: 24.x
-        cache: npm
-        cache-dependency-path: test/types/package-lock.json
-    - run: npm ci --ignore-scripts --prefix test/types
-    - run: npm run test:types

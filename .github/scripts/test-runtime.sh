@@ -1,37 +1,64 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Keep the fresh install completely separate from the locked dependency tree,
-# including npm's hidden lockfile and nyc's coverage output.
-fresh=$(mktemp -d)
-trap 'rm -rf "$fresh"' EXIT
+# The two extra projects live outside the checkout so neither can import
+# node_modules from the locked installation.
+tools="$RUNNER_TEMP/tools"
+fresh="$tools/consumer"
+mkdir -p "$fresh"
 git archive HEAD | tar -x -C "$fresh"
 
-(
+test_fresh() {
   cd "$fresh"
-  echo "Resolving from the manifest on $(node --version), npm $(npm --version)"
-  # Don't spend time revalidating the same day's cached package metadata.
-  # Re-resolve without a lockfile or an installed dependency tree every time.
   if [[ "$CACHE_HIT" == true && "$GITHUB_EVENT_NAME" == pull_request ]]; then
-    if ! npm install --offline --ignore-scripts --package-lock=false; then
-      echo "Incomplete registry cache. Retrying in a clean directory."
-      rm -rf node_modules
-      npm install --ignore-scripts --package-lock=false
-    fi
-  else
-    npm install --ignore-scripts --package-lock=false
+    # Use the day's separately installed dev tools from the parent directory.
+    # Resolve all consumer dependencies, including Koa, online in a clean tree.
+    node <<'NODE'
+const fs = require('fs')
+const pkg = require('./package.json')
+pkg.dependencies.koa = pkg.devDependencies.koa
+delete pkg.devDependencies
+fs.writeFileSync('package.json', JSON.stringify(pkg))
+NODE
+    export PATH="$tools/node_modules/.bin:$PATH"
   fi
+  npm install --ignore-scripts --package-lock=false
   npm run ci
-) >"$RUNNER_TEMP/fresh.log" 2>&1 &
-fresh_pid=$!
+  if [[ "$CACHE_HIT" != true ]]; then
+    mv node_modules "$tools/node_modules"
+  fi
+}
 
-if [[ "$CACHE_HIT" != true ]]; then
-  npm ci --ignore-scripts
+major=$(node -p 'process.versions.node.split(".")[0]')
+test_fresh >"$RUNNER_TEMP/fresh.log" 2>&1 &
+fresh_pid=$!
+if [[ "$major" == 18 || "$major" == 24 ]]; then
+  koa="$RUNNER_TEMP/koa3"
+  mkdir -p "$koa"
+  git archive HEAD | tar -x -C "$koa"
+  (cd "$koa" && bash .github/scripts/test-koa3.sh) >"$RUNNER_TEMP/koa3.log" 2>&1 &
+  koa_pid=$!
 fi
+if [[ "$major" == 24 ]]; then
+  (
+    if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts --prefix test/types; fi
+    npm run test:types
+  ) >"$RUNNER_TEMP/types.log" 2>&1 &
+  types_pid=$!
+fi
+
+if [[ "$CACHE_HIT" != true ]]; then npm ci --ignore-scripts; fi
 npm run ci
+
+# Preserve failures from every background process while keeping output grouped.
 status=0
-wait "$fresh_pid" || status=$?
-echo "::group::Fresh dependencies"
-cat "$RUNNER_TEMP/fresh.log"
-echo "::endgroup::"
+collect() {
+  wait "$1" || status=$?
+  echo "::group::$2"
+  cat "$RUNNER_TEMP/$2.log"
+  echo "::endgroup::"
+}
+collect "$fresh_pid" fresh
+if [[ -n "${koa_pid:-}" ]]; then collect "$koa_pid" koa3; fi
+if [[ -n "${types_pid:-}" ]]; then collect "$types_pid" types; fi
 exit "$status"
