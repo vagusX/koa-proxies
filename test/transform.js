@@ -21,6 +21,8 @@ describe('response transformation', () => {
         ctx.status = 201
         ctx.set('content-encoding', encoding)
         ctx.set('etag', '"stale"')
+        ctx.set('content-digest', 'stale')
+        ctx.set('repr-digest', 'stale')
         ctx.body = compress('hello')
       }, {
         transformResponse: async (data, upstream, ctx) => data.toString() + ctx.path + '你好'
@@ -31,6 +33,8 @@ describe('response transformation', () => {
       assert.strictEqual(result.headers['content-length'], String(Buffer.byteLength(result.body)))
       assert.strictEqual(result.headers['content-encoding'], undefined)
       assert.strictEqual(result.headers.etag, undefined)
+      assert.strictEqual(result.headers['content-digest'], undefined)
+      assert.strictEqual(result.headers['repr-digest'], undefined)
     })
   }
 
@@ -50,6 +54,12 @@ describe('response transformation', () => {
     assert.strictEqual((await request(server, '/')).status, 502)
   })
 
+  it('honors a client no-transform request', async () => {
+    await start(ctx => { ctx.body = 'original' }, { transformResponse: () => 'unexpected' })
+    const result = await request(server, '/', { headers: { 'cache-control': 'no-transform' } })
+    assert.strictEqual(result.body, 'original')
+  })
+
   it('rejects conflicting response options before contacting the upstream', async () => {
     const middleware = proxy('/', {
       target: 'http://localhost',
@@ -65,6 +75,8 @@ describe('response transformation', () => {
   })
 
   for (const [name, headers] of [
+    ['no-transform', { 'Cache-Control': 'public, No-Transform, max-age=60' }],
+    ['content range', { 'Content-Range': 'bytes */100' }],
     ['attachment', { 'Content-Disposition': 'attachment; filename="file"' }],
     ['unknown encoding', { 'Content-Encoding': 'custom' }],
     ['declared size over the limit', {}]

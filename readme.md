@@ -60,7 +60,8 @@ replace a response. The hook receives a decoded Buffer and returns a string
 or Buffer. It can save data on `ctx.state` for middleware awaiting `next()`.
 Output is uncompressed. Do not combine with `selfHandleResponse`.
 
-The default `maxResponseBytes` is 1 MiB. HEAD, bodyless statuses, partial
+The default `maxResponseBytes` is 1 MiB. A `Cache-Control: no-transform`
+directive on either the request or response bypasses the hook. HEAD, bodyless statuses, partial
 responses, SSE, attachments, unsupported encodings and responses with a
 declared length over the limit stream through untouched. Unknown-length or
 decompressed bodies crossing the limit during buffering fail with 502, as do

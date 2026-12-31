@@ -10,6 +10,10 @@ const decoders = new Map([
   ['deflate', zlib.createInflate]
 ])
 
+function noTransform (headers) {
+  return /(?:^|,)\s*no-transform\s*(?:,|$)/i.test(headers['cache-control'])
+}
+
 function sendHeaders (req, res, upstream, options) {
   for (const pass of passes) pass(req, res, upstream, options)
 }
@@ -19,7 +23,8 @@ module.exports = async function transform (upstream, ctx, options, callback, lim
   const headers = upstream.headers
   const encoding = (headers['content-encoding'] || 'identity').toLowerCase()
   const decode = decoders.get(encoding)
-  if (req.method === 'HEAD' || [204, 205, 206, 304].includes(upstream.statusCode) ||
+  if (noTransform(req.headers) || noTransform(headers) || headers['content-range'] ||
+    req.method === 'HEAD' || [204, 205, 206, 304].includes(upstream.statusCode) ||
     /^text\/event-stream\b/i.test(headers['content-type']) ||
     /^attachment\b/i.test(headers['content-disposition']) ||
     (encoding !== 'identity' && !decode) || Number(headers['content-length']) > limit) {
@@ -52,7 +57,7 @@ module.exports = async function transform (upstream, ctx, options, callback, lim
   if (typeof result !== 'string' && !Buffer.isBuffer(result)) {
     throw new TypeError('transformResponse must return a string or Buffer')
   }
-  for (const key of ['content-encoding', 'transfer-encoding', 'etag', 'content-md5', 'digest', 'last-modified', 'accept-ranges', 'trailer']) {
+  for (const key of ['content-encoding', 'transfer-encoding', 'etag', 'content-md5', 'digest', 'content-digest', 'repr-digest', 'last-modified', 'accept-ranges', 'trailer']) {
     delete headers[key]
   }
   headers['content-length'] = String(Buffer.byteLength(result))
