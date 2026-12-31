@@ -18,6 +18,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      archive: ${{ steps.pack.outputs.archive }}
+      digest: ${{ steps.pack.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,12 +28,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.x
-      - run: bash scripts/check-package.sh "$RUNNER_TEMP/package"
+      - id: pack
+        run: bash scripts/check-package.sh "$RUNNER_TEMP/package"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.version != ''
         with:
           name: npm-package
-          path: ${{ runner.temp }}/package/*.tgz
+          path: ${{ runner.temp }}/package/${{ steps.pack.outputs.archive }}
           if-no-files-found: error
 
   publish:
@@ -66,4 +70,11 @@ jobs:
           runs="repos/$GITHUB_REPOSITORY/actions/workflows/node.js.yml/runs"
           test "$(gh api "$runs?event=push&branch=master&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].conclusion')" = success
       - name: Publish the verified tarball with npm trusted publishing
-        run: npm publish --ignore-scripts --provenance --access public "$RUNNER_TEMP"/package/*.tgz
+        env:
+          ARCHIVE: ${{ needs.verify.outputs.archive }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          file="$RUNNER_TEMP/package/$ARCHIVE"
+          test "$ARCHIVE" = "koa-proxies-$(node -p "require('./package.json').version").tgz"
+          test "$(sha256sum "$file" | cut -d ' ' -f 1)" = "$DIGEST"
+          npm publish --ignore-scripts --provenance --access public "$file"
