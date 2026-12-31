@@ -7,6 +7,7 @@ const httpProxyCommonUtil = require('http-proxy/lib/http-proxy/common')
 const pathMatch = require('path-match')
 const url = require('url')
 const createUpgrades = require('./upgrade')
+const transform = require('./response')
 
 /**
  * Constants
@@ -81,6 +82,7 @@ proxy.on('proxyRes', (upstream, req, res) => {
   // Node can emit both aborted and error for the same truncated response.
   upstream.once('error', error => state.fail(error, 502))
   dispatch('proxyRes', upstream, req, res)
+  if (state.transform) state.transform(upstream).catch(error => state.fail(error, 502))
 })
 
 function websocketTarget (target) {
@@ -137,6 +139,8 @@ module.exports = (path, options) => {
     const { logs, rewrite, events, ...httpProxyOpts } = opts
     ctx.req.oldPath = ctx.req.url
     if (typeof rewrite === 'function') ctx.req.url = rewrite(ctx.req.url, ctx)
+    delete httpProxyOpts.transformResponse
+    delete httpProxyOpts.maxResponseBytes
     if (logs) {
       typeof logs === 'function' ? logs(ctx, opts.target || opts.forward) : logger(ctx, httpProxyOpts)
     }
@@ -152,6 +156,15 @@ module.exports = (path, options) => {
     return new Promise((resolve, reject) => {
       const { req, res } = ctx
       const state = { events, fail }
+      if (opts.transformResponse) {
+        const { transformResponse, maxResponseBytes = 1024 * 1024 } = opts
+        if (httpProxyOpts.selfHandleResponse || typeof transformResponse !== 'function' ||
+          !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1) {
+          throw new TypeError('Invalid transformResponse options')
+        }
+        httpProxyOpts.selfHandleResponse = true
+        state.transform = upstream => transform(upstream, ctx, httpProxyOpts, transformResponse, maxResponseBytes)
+      }
       requests.set(req, state)
 
       function cleanup () {

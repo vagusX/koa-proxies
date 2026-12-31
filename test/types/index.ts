@@ -90,6 +90,7 @@ proxy<State, Context>('/api', {
   buffer: new PassThrough(),
   cookieDomainRewrite: { '*': '' },
   selfHandleResponse: false,
+  transformResponse: async (body, response, ctx) => Buffer.concat([body, Buffer.from(ctx.tenant)]),
   rewrite: (path, ctx) => {
     // @ts-expect-error The custom context is available in rewrite.
     ctx.tenant.toFixed(2);
