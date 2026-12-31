@@ -89,10 +89,10 @@ describe('streaming responses', () => {
     await pressure
     assert.ok(incoming.isPaused())
     const ended = once(res, 'end')
-    const resumed = once(incoming, 'resume')
     source.end('last')
     downstream.emit('drain')
-    await resumed
+    // Node 12 resumes pipe flow on drain without emitting a resume event.
+    assert.strictEqual(incoming.isPaused(), false)
     await ended
     assert.strictEqual(Buffer.concat(chunks).toString(), 'firstlast')
   })
