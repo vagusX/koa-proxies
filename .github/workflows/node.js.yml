@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+# ESLint 6 loads v8-compile-cache, which parses require(ESM) files as CJS.
+env:
+  DISABLE_V8_COMPILE_CACHE: '1'
+
 jobs:
   build:
     runs-on: ubuntu-latest
