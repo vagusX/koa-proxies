@@ -61,7 +61,7 @@ describe('streaming responses', () => {
     upstream = await startServer(ctx => {
       ctx.respond = false
       source = ctx.res
-      source.write('first')
+      source.write('A')
     })
     let downstream, incoming, paused
     const pressure = new Promise(resolve => { paused = resolve })
@@ -89,11 +89,14 @@ describe('streaming responses', () => {
     await pressure
     assert.ok(incoming.isPaused())
     const ended = once(res, 'end')
-    source.end('last')
+    // Older Node versions can restart pipe flow without updating isPaused().
+    // Verify delivery of bytes sent after the pause instead.
+    const resumed = once(incoming, 'data')
+    source.end('B')
     downstream.emit('drain')
-    // Node 12 resumes pipe flow on drain without emitting a resume event.
-    assert.strictEqual(incoming.isPaused(), false)
+    const [chunk] = await resumed
+    assert.strictEqual(chunk.toString(), 'B')
     await ended
-    assert.strictEqual(Buffer.concat(chunks).toString(), 'firstlast')
+    assert.strictEqual(Buffer.concat(chunks).toString(), 'AB')
   })
 })
