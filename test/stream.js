@@ -41,9 +41,13 @@ describe('streaming responses', () => {
       res.on('data', collect)
     })
     await until(': ping\n\n')
-    const event = until('data: 你好\n\n')
     const bytes = Buffer.from('data: 你好\n\n')
+    // Wait for the receiver before sending the rest of the first character.
+    // Two synchronous writes could otherwise be coalesced into a single read.
+    const prefix = until('data: ')
     source.write(bytes.slice(0, 7))
+    await prefix
+    const event = until('data: 你好\n\n')
     source.write(bytes.slice(7))
     await event
     assert.strictEqual(source.finished, false)
@@ -85,8 +89,10 @@ describe('streaming responses', () => {
     await pressure
     assert.ok(incoming.isPaused())
     const ended = once(res, 'end')
+    const resumed = once(incoming, 'resume')
     source.end('last')
     downstream.emit('drain')
+    await resumed
     await ended
     assert.strictEqual(Buffer.concat(chunks).toString(), 'firstlast')
   })
