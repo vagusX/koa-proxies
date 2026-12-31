@@ -150,8 +150,9 @@ module.exports = (path, options) => {
     if (ctx.res.destroyed || ctx.res.writableEnded || ctx.req.aborted) return
     if (!opts) return next()
     const { events, httpProxyOpts } = prepare(ctx, opts)
-    if (opts.body) {
-      await requestBody(ctx, opts.body, httpProxyOpts)
+    let bodyHeaders
+    if (opts.body !== undefined) {
+      bodyHeaders = await requestBody(ctx, opts.body, httpProxyOpts)
       if (ctx.res.destroyed || ctx.res.writableEnded || ctx.req.aborted) return
     }
     return new Promise((resolve, reject) => {
@@ -200,13 +201,19 @@ module.exports = (path, options) => {
 
       res.once('close', onClose)
       res.once('finish', onFinish)
+      // http-proxy copies these headers synchronously. Keep the original
+      // IncomingMessage metadata intact for Koa and later event callbacks.
+      const originalHeaders = req.headers
       try {
+        if (bodyHeaders) req.headers = bodyHeaders
         proxy.web(req, res, httpProxyOpts, (error, request, response, target) => {
           fail(error, errorStatus(error), target)
         })
       } catch (error) {
         cleanup()
         reject(error)
+      } finally {
+        if (bodyHeaders) req.headers = originalHeaders
       }
     })
   }

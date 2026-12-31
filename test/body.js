@@ -32,6 +32,30 @@ describe('forwarding a parsed body', () => {
     })
   }
 
+  for (const type of ['application/json', 'multipart/form-data']) {
+    it('rejects an exhausted ' + type + ' stream without replacement data', async () => {
+      server = await startServer(async (ctx, next) => {
+        for await (const chunk of ctx.req) assert.ok(chunk.length)
+        ctx.req.headers['content-type'] = type
+        try { await next() } catch (error) { ctx.body = error.message }
+      }, proxy('/', { target, body: () => undefined }))
+      const result = await request(server, '/', { method: 'POST', body: {} })
+      assert.ok(/already consumed/.test(result.body))
+    })
+  }
+
+  it('preserves incoming framing headers for later middleware', async () => {
+    let headers
+    server = await startServer(async (ctx, next) => {
+      for await (const chunk of ctx.req) assert.ok(chunk.length)
+      await next()
+      headers = ctx.req.headers
+    }, proxy('/', { target, body: () => ({ longer: true }) }))
+    const result = await request(server, '/', { method: 'POST', body: {} })
+    assert.strictEqual(result.body.length, '15')
+    assert.strictEqual(headers['content-length'], '2')
+  })
+
   it('preserves the original stream when the hook declines', async () => {
     server = await startServer(proxy('/', { target, body: () => undefined }))
     assert.strictEqual((await request(server, '/', { method: 'POST', body: {} })).body.raw, '{}')
