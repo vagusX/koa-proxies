@@ -44,6 +44,8 @@ jobs:
         persist-credentials: false
     - id: date
       run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+    # Both the scripts and this workflow pin parts of the cached toolchain.
+    # Changing a fixture version must also invalidate the corresponding tree.
     - uses: actions/cache@v4
       id: deps
       with:
@@ -55,7 +57,7 @@ jobs:
           ${{ runner.temp }}/koa3/samples/ts/node_modules
           ${{ runner.temp }}/koa3/test/types/node_modules
           test/types/node_modules
-        key: suites-v4-${{ (matrix.node-version == '18.x' || matrix.node-version == '24.x') && 'combined' || 'runtime' }}-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json') }}
+        key: suites-v4-${{ (matrix.node-version == '18.x' || matrix.node-version == '24.x') && 'combined' || 'runtime' }}-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json', '.github/scripts/test-*.sh', '.github/workflows/node.js.yml') }}
     - uses: actions/setup-node@v4
       if: steps.deps.outputs.cache-hit != 'true'
       with:

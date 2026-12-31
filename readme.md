@@ -250,7 +250,8 @@ On a warm PR run, npm still installs the package's direct dependencies and Koa
 online into an empty directory, ignoring both lockfiles and installed trees.
 Development tools come from a separate, daily, unpinned installation.
 A cache miss or a master push also resolves all dev dependencies from scratch.
-Cache keys include the suite, runtime, manifests, lockfiles and UTC date.
+Cache keys include the suite, runtime, manifests, lockfiles, CI scripts,
+workflow and UTC date.
 Node 18 and 24 share their Koa 3 fixtures with the compiler checks. Each
 compiler configuration uses its own incremental build metadata. Node 22
 uploads the locked coverage report to Codecov and GitHub Actions.
