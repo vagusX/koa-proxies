@@ -262,9 +262,12 @@ function destination (ctx, httpProxyOpts) {
     // eslint-disable-next-line node/no-deprecated-api
     const httpProxyOpts2 = { ...httpProxyOpts, target: typeof target === 'string' ? url.parse(target) : target }
     httpProxyCommonUtil.setupOutgoing(outgoing, httpProxyOpts2, ctx.req)
-    dest = outgoing.socketPath
-      ? `unix:${outgoing.socketPath}:${outgoing.path}`
-      : new URL('', `${httpProxyOpts2.target.protocol || 'http:'}//${outgoing.host || outgoing.hostname}${outgoing.path}`)
+    if (outgoing.socketPath) return `unix:${outgoing.socketPath}:${outgoing.path}`
+    const hostname = outgoing.hostname || outgoing.host
+    const host = outgoing.hostname && hostname.includes(':') && !hostname.startsWith('[')
+      ? `[${hostname}]` : hostname
+    dest = new URL(`${httpProxyOpts2.target.protocol || 'http:'}//${host}${outgoing.path}`)
+    if (httpProxyOpts2.target.port) dest.port = String(httpProxyOpts2.target.port)
   } catch (err) {
     return undefined
   }

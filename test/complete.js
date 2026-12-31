@@ -34,6 +34,16 @@ describe('completion metrics', () => {
     }
   })
 
+  it('reports the non-default port on structured targets', async () => {
+    const port = upstream.address().port
+    server = await startServer(proxy('/', {
+      target: { protocol: 'http:', hostname: '127.0.0.1', port },
+      onComplete: result => results.push(result)
+    }))
+    await request(server, '/article?q=1')
+    assert.strictEqual(results[0].targetUrl, target + '/article?q=1')
+  })
+
   it('reports a timeout once even if the observer rejects', async () => {
     let observed
     server = await startServer(async (ctx, next) => {
