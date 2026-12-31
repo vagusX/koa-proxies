@@ -488,7 +488,11 @@ describe('proxy quality', () => {
       server = await startServer(
         proxy('/job/:id', params => ({
           target: targetUrl,
-          rewrite: () => `/job/${params.id}`
+          rewrite: () => `/job/${params.id}`,
+          events: {
+            proxyReq: outgoing => outgoing.setHeader('x-job-id', params.id),
+            proxyRes: (incoming, req, res) => res.setHeader('x-job-id', params.id)
+          }
         })),
         async ctx => {
           ctx.body = { local: ctx.path }
@@ -505,8 +509,12 @@ describe('proxy quality', () => {
       results.forEach(({ proxied, path, ret }) => {
         expect(ret.status, path).to.equal(200)
         if (proxied) {
+          const id = path.slice('/job/'.length)
           expect(ret.body.path, path).to.equal(path)
+          expect(ret.body.headers['x-job-id'], path).to.equal(id)
+          expect(ret.headers['x-job-id'], path).to.equal(id)
         } else {
+          expect(ret.headers['x-job-id'], path).to.equal(undefined)
           expect(ret.body, path).to.eql({ local: path })
         }
       })
