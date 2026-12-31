@@ -15,8 +15,11 @@ describe('client cancellation', () => {
     assert.strictEqual(destroyed, 2)
   })
 
-  for (const streaming of [false, true]) {
-    it('closes the upstream ' + (streaming ? 'mid-stream' : 'while waiting for headers'), async () => {
+  for (const mode of ['while waiting for headers', 'mid-stream', 'with Expect: 100-continue', 'with configured Expect']) {
+    it('closes the upstream ' + mode, async () => {
+      const streaming = mode === 'mid-stream'
+      const headers = mode.startsWith('with Expect') ? { expect: '100-continue' } : {}
+      const configured = mode === 'with configured Expect' ? { Expect: '100-continue' } : {}
       let client, server, response, settle
       const failure = new Promise(resolve => { settle = resolve })
       let ready
@@ -30,8 +33,8 @@ describe('client cancellation', () => {
       try {
         server = await startServer(async (ctx, next) => {
           try { await next(); settle() } catch (error) { settle(error) }
-        }, proxy('/', 'http://127.0.0.1:' + upstream.address().port))
-        client = http.get({ host: '127.0.0.1', port: server.address().port, agent: false })
+        }, proxy('/', { target: 'http://127.0.0.1:' + upstream.address().port, headers: configured }))
+        client = http.get({ headers, host: '127.0.0.1', port: server.address().port, agent: false })
         client.on('error', () => {})
         const incoming = once(client, 'response')
         if (!streaming) incoming.catch(() => {})
@@ -42,7 +45,8 @@ describe('client cancellation', () => {
         }
         const closed = once(response, 'close')
         client.destroy()
-        await closed
+        const timer = setTimeout(() => response.end('too late'), 800)
+        try { await closed } finally { clearTimeout(timer) }
         assert.ok((await failure).message.includes('Http response closed'))
         assert.strictEqual(response.finished, false)
       } finally {

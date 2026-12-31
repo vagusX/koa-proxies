@@ -203,6 +203,19 @@ module.exports = (path, options) => {
         }
       }
 
+      // http-proxy skips proxyReq for Expect requests. Capture the destination
+      // when it pipes the body, preserving the original stream and backpressure.
+      if ((req.headers && req.headers.expect) ||
+        Object.keys(httpProxyOpts.headers || {}).some(name => name.toLowerCase() === 'expect')) {
+        const source = httpProxyOpts.buffer || req
+        httpProxyOpts.buffer = {
+          pipe (outgoing) {
+            state.outgoing = outgoing
+            return source.pipe(outgoing)
+          }
+        }
+      }
+
       res.once('close', onClose)
       res.once('finish', onFinish)
       try {
