@@ -108,7 +108,11 @@ app.use(proxy('/octocat', {
   logs: true
 }))
 ```
-The 2nd parameter `options` can be a function. It will be called with the path matching result (see [path-match](https://www.npmjs.com/package/path-match) for details) and Koa `ctx` object. You can leverage this feature to dynamically set proxy. Here is an example:
+For arrays, the first matching route wins. Each regular expression keeps
+its own flags and uses numeric capture keys. String routes match prefixes
+case-insensitively at segment boundaries.
+
+The 2nd parameter `options` can be a function. It will be called with the path matching result (using `path-to-regexp` 1.x syntax; repeated parameters are arrays) and Koa `ctx` object. You can leverage this feature to dynamically set proxy. Here is an example:
 
 ```js
 // dependencies
