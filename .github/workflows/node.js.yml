@@ -6,28 +6,78 @@ on:
   pull_request:
     branches: [ master ]
 
+# Do not queue redundant checks for outdated PR revisions.
+concurrency:
+  group: node-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
+# ESLint 6 loads v8-compile-cache, which parses require(ESM) files as CJS.
+env:
+  DISABLE_V8_COMPILE_CACHE: '1'
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    name: Node ${{ matrix.node-version }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    env:
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+      npm_config_maxsockets: '50'
     strategy:
       fail-fast: false
       matrix:
         # Keep older downstream runtimes covered as well as modern Node releases.
-        node-version: [12.x, 14.x, 16.x, 18.x, 20.x, 22.x, 24.x]
+        include:
+          - { node-version: 24.x, os: ubuntu-24.04-arm }
+          - { node-version: 22.x, os: ubuntu-latest }
+          - { node-version: 18.x, os: ubuntu-24.04-arm }
+          - { node-version: 20.x, os: ubuntu-latest }
+          - { node-version: 16.x, os: ubuntu-24.04-arm }
+          - { node-version: 14.x, os: ubuntu-24.04-arm }
+          - { node-version: 12.x, os: ubuntu-24.04-arm }
     steps:
     - uses: actions/checkout@v4
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v4
+      with:
+        persist-credentials: false
+    - id: date
+      run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+    # Both the scripts and this workflow pin parts of the cached toolchain.
+    # Changing a fixture version must also invalidate the corresponding tree.
+    - uses: actions/cache@v4
+      id: deps
+      with:
+        path: |
+          ${{ runner.temp }}/node
+          node_modules
+          ${{ runner.temp }}/tools/node_modules
+          ${{ runner.temp }}/koa3/node_modules
+          ${{ runner.temp }}/koa3/samples/ts/node_modules
+          ${{ runner.temp }}/koa3/test/types/node_modules
+          test/types/node_modules
+        key: suites-v4-${{ (matrix.node-version == '18.x' || matrix.node-version == '24.x') && 'combined' || 'runtime' }}-${{ steps.date.outputs.day }}-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', 'test/types/package*.json', 'samples/ts/package.json', '.github/scripts/test-*.sh', '.github/workflows/node.js.yml') }}
+    - uses: actions/setup-node@v4
+      if: steps.deps.outputs.cache-hit != 'true'
       with:
         node-version: ${{ matrix.node-version }}
-        cache: npm
-    - run: npm ci
-    - run: npm run ci
+    - name: Stage Node and npm for the next run
+      if: steps.deps.outputs.cache-hit != 'true'
+      run: |
+        # Keep the matching Node and npm from setup-node without headers or manuals.
+        prefix=$(node -p "require('path').resolve(process.execPath, '../..')")
+        dist="$RUNNER_TEMP/node"
+        mkdir -p "$dist/bin" "$dist/lib/node_modules"
+        cp -a "$prefix/bin/node" "$prefix/bin/npm" "$prefix/bin/npx" "$dist/bin"
+        cp -a "$prefix/lib/node_modules/npm" "$dist/lib/node_modules/"
+    - name: Run locked, fresh and compatibility checks
+      env:
+        CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
+      run: bash .github/scripts/test-runtime.sh ${{ matrix.node-version }}
+    # Keep reporting off the two compiler runners. Every runtime still checks coverage.
     - name: Upload coverage to Codecov
-      if: matrix.node-version == '24.x'
+      if: matrix.node-version == '22.x'
       uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
       env:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
@@ -36,61 +86,9 @@ jobs:
         disable_search: true
         fail_ci_if_error: true
     - name: Save coverage
-      if: matrix.node-version == '24.x'
+      if: matrix.node-version == '22.x'
       uses: actions/upload-artifact@v4
       with:
         name: coverage
         path: coverage/
-
-  fresh-dependencies:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: [12.x, 14.x, 16.x, 18.x, 20.x, 22.x, 24.x]
-    steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node-version }}
-    # A clean checkout has no node_modules or hidden install lockfile.
-    # Ignore the committed lockfile and resolve the declared dependency ranges.
-    - run: npm install --package-lock=false
-    - run: npm run ci
-
-  koa3:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: [18.x, 24.x]
-    steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node-version }}
-        cache: npm
-    - run: npm ci
-    - run: npm install --no-save --package-lock=false koa@3.0.1
-    - run: npm run ci
-    - name: Check Koa 3 type declarations
-      run: |
-        npm ci --prefix test/types
-        npm install --prefix test/types --no-save --package-lock=false @types/koa@3.0.3
-        npm run test:types
-    - name: Check the Koa 3 TypeScript sample
-      run: |
-        npm install --prefix samples/ts --package-lock=false
-        npm exec --prefix samples/ts -- tsc --project samples/ts/tsconfig.json --noEmit
-
-  types:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
-      with:
-        node-version: 24.x
-        cache: npm
-        cache-dependency-path: test/types/package-lock.json
-    - run: npm ci --prefix test/types
-    - run: npm run test:types
+        compression-level: 0
