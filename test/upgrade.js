@@ -93,6 +93,86 @@ describe('WebSocket upgrades', () => {
     await expectRejection('/missing', 404)
   })
 
+  it('pairs open and close hooks by request across concurrent connections', async () => {
+    const events = []
+    let finish
+    const closed = new Promise(resolve => { finish = resolve })
+    const route = proxy('/rooms/:id', ({ id }) => ({
+      ws: true,
+      target,
+      events: {
+        wsOpen (upstream, req, socket) {
+          events.push({ id, upstream, req, socket, open: true })
+        },
+        wsClose (upstream, req, socket) {
+          events.push({ id, upstream, req, socket, open: false })
+          if (events.length === 4) finish()
+        }
+      }
+    }))
+    server = await startServer()
+    server.on('upgrade', route.upgrade)
+    const first = connect('/rooms/a')
+    const second = connect('/rooms/b')
+    await Promise.all([greeting(first), greeting(second)])
+    second.terminate()
+    first.close()
+    await closed
+    for (const id of ['a', 'b']) {
+      const pair = events.filter(event => event.id === id)
+      assert.deepStrictEqual(pair.map(event => event.open), [true, false])
+      assert.strictEqual(pair[0].req.url, '/rooms/' + id)
+      for (const key of ['upstream', 'req', 'socket']) assert.strictEqual(pair[0][key], pair[1][key])
+    }
+  })
+
+  it('reports an open hook rejection once and safely closes the tunnel', async () => {
+    const errors = []
+    let finish
+    const closed = new Promise(resolve => { finish = resolve })
+    const route = proxy('/', {
+      ws: true,
+      target,
+      events: {
+        async wsOpen () { throw new Error('observer') },
+        wsError (error) { errors.push(error.message) },
+        wsClose () {
+          finish()
+          throw new Error('already closed')
+        }
+      }
+    })
+    server = await startServer()
+    server.on('upgrade', route.upgrade)
+    const client = connect('/')
+    client.on('error', () => {})
+    await closed
+    assert.deepStrictEqual(errors, ['observer'])
+  })
+
+  it('contains a rejected async wsError after a failed open', async () => {
+    let closed
+    const done = new Promise(resolve => { closed = resolve })
+    const errors = []
+    const route = proxy('/', {
+      ws: true,
+      target,
+      events: {
+        wsOpen () { throw new Error('open failed') },
+        async wsError (error) {
+          errors.push(error.message)
+          throw new Error('observer failed')
+        },
+        wsClose: () => closed()
+      }
+    })
+    server = await startServer()
+    server.on('upgrade', route.upgrade)
+    connect('/').on('error', () => {})
+    await done
+    assert.deepStrictEqual(errors, ['open failed'])
+  })
+
   it('rejects unauthorized upgrades before calling the proxy', async () => {
     const ws = sinon.spy(proxy.proxy, 'ws')
     const route = proxy('/', async (params, ctx) => { ctx.throw(403) })
@@ -132,11 +212,18 @@ describe('WebSocket upgrades', () => {
       }
     })
     const wsError = sinon.spy()
-    const route = proxy('/', { target, ws: true, proxyTimeout: 100, events: { wsError } })
+    const lifecycle = sinon.spy()
+    const route = proxy('/', {
+      target,
+      ws: true,
+      proxyTimeout: 100,
+      events: { wsError, wsOpen: lifecycle, wsClose: lifecycle }
+    })
     server = await startServer()
     server.on('upgrade', route.upgrade)
     await expectRejection('/denied', 401)
     await expectRejection('/slow', 504)
+    sinon.assert.notCalled(lifecycle)
     sinon.assert.calledOnce(wsError)
     assert.strictEqual(wsError.firstCall.args[0].code, 'ETIMEDOUT')
   })

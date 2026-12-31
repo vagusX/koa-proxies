@@ -17,7 +17,13 @@ module.exports = function createUpgrades (proxy, errorStatus) {
     outgoing.once('upgrade', (response, upstream) => {
       state.started = true
       state.upstream = upstream
-      if (socket.destroyed) upstream.destroy()
+      if (socket.destroyed) return upstream.destroy()
+      // Let http-proxy finish writing the 101 and connecting both streams.
+      process.nextTick(() => {
+        if (socket.destroyed || state.failed) return
+        state.opened = true
+        state.notify('wsOpen')
+      })
     })
     outgoing.once('response', response => {
       state.started = true
@@ -47,10 +53,20 @@ module.exports = function createUpgrades (proxy, errorStatus) {
         return rejectUpgrade(socket, 400)
       }
 
-      const state = {}
+      const state = { notify }
+      function notify (name) {
+        const hook = state.events && state.events[name]
+        if (typeof hook !== 'function') return
+        try {
+          Promise.resolve(hook(state.upstream, req, socket)).catch(fail)
+        } catch (error) {
+          fail(error)
+        }
+      }
       socket.once('close', () => {
         if (state.upstream) state.upstream.destroy()
         else if (state.outgoing) state.outgoing.destroy()
+        if (state.opened) notify('wsClose')
       })
 
       function fail (error) {
@@ -58,14 +74,16 @@ module.exports = function createUpgrades (proxy, errorStatus) {
         state.failed = true
         const hook = state.events && state.events.wsError
         try {
-          if (typeof hook === 'function') hook(error, req, socket)
+          if (typeof hook === 'function') {
+            Promise.resolve(hook(error, req, socket)).catch(() => socket.destroy())
+          }
         } catch (err) {
           return socket.destroy()
         }
         // Never append an HTTP response to an established tunnel.
         if (state.started) return socket.destroy()
-        const status = error.status
-        rejectUpgrade(socket, Number.isInteger(status) && status >= 400 && status < 500 ? status : errorStatus(error))
+        const status = error && error.status
+        rejectUpgrade(socket, Number.isInteger(status) && status >= 400 && status < 500 ? status : errorStatus(error || {}))
       }
 
       try {

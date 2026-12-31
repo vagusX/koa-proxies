@@ -26,6 +26,8 @@ declare namespace KoaProxies {
       error?: (error: any, req: IncomingMessage, res: ServerResponse) => void;
       proxyReq?: (proxyReq: ClientRequest, req: IncomingMessage, res: ServerResponse, options: Server.ServerOptions) => void;
       proxyReqWs?: (outgoing: ClientRequest, req: IncomingMessage, socket: Duplex, options: Server.ServerOptions, head: Buffer) => void;
+      wsOpen?: (upstream: Duplex, req: IncomingMessage, socket: Duplex) => void;
+      wsClose?: (upstream: Duplex, req: IncomingMessage, socket: Duplex) => void;
       wsError?: (error: Error, req: IncomingMessage, socket: Duplex) => void;
       proxyRes?: (proxyRes: IncomingMessage, req: IncomingMessage, res: ServerResponse) => void;
     }

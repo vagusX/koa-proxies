@@ -129,6 +129,8 @@ const wsRoute = proxy('/socket', {
       outgoing.setHeader('x-client', req.headers.host || '');
       const size: number = head.length;
     },
+    wsOpen: (upstream, req, socket) => { const url: string | undefined = req.url; },
+    wsClose: (upstream, req, socket) => { const closed: boolean = socket.destroyed; },
     wsError: (error, req, socket) => socket.destroy(error)
   }
 });

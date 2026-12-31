@@ -132,6 +132,13 @@ Moreover, if the `options` function return `false`, then the proxy will be bypas
 
 ### WebSocket upgrades
 
+Use `events.wsOpen(upstream, req, socket)` after a successful upgrade and
+`events.wsClose(upstream, req, socket)` when that tunnel closes. Both receive
+the same upstream socket, incoming request and client socket. Hooks are
+scoped to the matched request. Rejected handshakes do not emit either event.
+An open hook failure goes to `wsError` and closes the tunnel. Close hooks run
+after teardown and their failures are ignored.
+
 Enable `ws: true` and register one upgrade listener on the Node server. The
 listener uses the same path matcher, options callback, `rewrite` and logging
 as HTTP. A `ws://` or `wss://` target handles upgrades only. An `http://` or
