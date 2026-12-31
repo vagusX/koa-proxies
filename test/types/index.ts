@@ -159,6 +159,12 @@ proxy('/files/:path*', params => {
   params.path.join('/');
   return false;
 });
+// Mixed captures are only partially described by the route grammar.
+// In particular, @ ends a parameter name at runtime.
+proxy('/users/:name@:domain', params => params.name + params.domain);
+proxy('/users/:name@local', params => params.name);
+proxy('/users/:name.json', params => params.name);
+proxy('/files/:parts+/file-:id', params => params.parts.join('/') + params.id);
 declare const dynamic: string;
 proxy(dynamic, params => params.any);
 proxy(/(.*)/, params => params[0]);

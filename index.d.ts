@@ -36,12 +36,19 @@ declare namespace KoaProxies {
 
   type PathPattern = string | RegExp | (string | RegExp)[];
   type Params = Record<string, string>;
+  // path-to-regexp 1.x stops named captures at the first non-word character.
+  type Letter = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k' | 'l' | 'm' |
+    'n' | 'o' | 'p' | 'q' | 'r' | 's' | 't' | 'u' | 'v' | 'w' | 'x' | 'y' | 'z';
+  type WordChar = Letter | Uppercase<Letter> | '_' | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9';
+  type IsName<S extends string> = S extends `${infer First}${infer Rest}`
+    ? First extends WordChar ? Rest extends '' ? true : IsName<Rest> : false
+    : false;
+  type Capture<Name extends string, Value> = IsName<Name> extends true ? Record<Name, Value> : Params;
   type Segment<S extends string> =
-    S extends `:${string}${':' | '.' | '-'}${string}` ? Params :
-    S extends `:${infer Name}?` ? Partial<Record<Name, string>> :
-    S extends `:${infer Name}*` ? Partial<Record<Name, string[]>> :
-    S extends `:${infer Name}+` ? Record<Name, string[]> :
-    S extends `:${infer Name}` ? Record<Name, string> :
+    S extends `:${infer Name}?` ? Partial<Capture<Name, string>> :
+    S extends `:${infer Name}*` ? Partial<Capture<Name, string[]>> :
+    S extends `:${infer Name}+` ? Capture<Name, string[]> :
+    S extends `:${infer Name}` ? Capture<Name, string> :
     S extends `${string}${':' | '*'}${string}` ? Params : {};
 
   // Complex captures, mixed segments and dynamic routes retain legacy typing.
