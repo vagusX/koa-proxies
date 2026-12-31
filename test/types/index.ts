@@ -12,6 +12,7 @@ proxy('/api', () => false);
 defaultProxy('/api', baseOptions);
 proxy('/api', {
   target: 'http://localhost:8000',
+  onComplete: (result, ctx) => { const duration: number = result.duration; },
   logs: ctx => { const method: string = ctx.method; }
 });
 

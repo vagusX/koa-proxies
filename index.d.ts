@@ -11,6 +11,16 @@ declare function KoaProxies<StateT = Koa.DefaultState, ContextT = Koa.DefaultCon
 ): Koa.Middleware<StateT, ContextT> & KoaProxies.Upgradeable;
 
 declare namespace KoaProxies {
+  interface Completion {
+    originalUrl: string;
+    targetUrl?: string;
+    statusCode: number;
+    outcome: 'success' | 'error' | 'timeout' | 'aborted';
+    duration: number;
+    upstreamDuration?: number;
+    bytesReceived?: number;
+    error?: Error;
+  }
   const proxy: Server;
   type UpgradeHandler = (req: IncomingMessage, socket: Duplex, head: Buffer) => Promise<void>;
   interface Upgradeable {
@@ -20,6 +30,7 @@ declare namespace KoaProxies {
 
   interface IBaseKoaProxiesOptions<FullContextT = Koa.Context> extends Server.ServerOptions {
     target: string;
+    onComplete?: (result: Completion, ctx: FullContextT) => void;
     logs?: boolean | ((ctx: FullContextT, target: string) => void);
     rewrite?: (path: string, ctx: FullContextT) => string;
     events?: {
