@@ -26,6 +26,15 @@ describe('route parameter compatibility', () => {
     assert.deepStrictEqual(await params(['/new/:id', re], '/new/42'), { id: '42' })
   })
 
+  it('keeps flags and capture positions local to each array entry', async () => {
+    const routes = [/^\/literal\(v1\)$/, /^\/Exact\/(\d+)$/, '/items/:id', /\/only/y]
+    assert.strictEqual(await params(routes, '/exact/1'), undefined)
+    assert.strictEqual(await params(routes, '/prefix/only'), undefined)
+    assert.deepStrictEqual(await params(routes, '/Exact/2'), { 0: '2' })
+    assert.deepStrictEqual(await params(routes, '/ITEMS/3'), { id: '3' })
+    assert.deepStrictEqual(await params(/^\/item\/(?<id>\d+)$/, '/item/4'), { 0: '4' })
+  })
+
   it('reports malformed parameters as exposed 400 errors', async () => {
     await assert.rejects(params('/api/:id', '/api/%'), {
       status: 400, expose: true, message: 'failed to decode param "%"'

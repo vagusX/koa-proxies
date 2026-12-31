@@ -14,22 +14,34 @@ const createUpgrades = require('./upgrade')
 
 const proxy = HttpProxy.createProxyServer()
 const upgrades = createUpgrades(proxy, errorStatus)
-function copyPattern (path) {
-  return path instanceof RegExp ? new RegExp(path) : path
-}
 
 function createMatcher (path) {
+  // Combining RegExp sources discards their individual flags and can shift
+  // the capture indices for all subsequent routes.
+  if (Array.isArray(path)) {
+    const matches = path.map(createMatcher)
+    return pathname => {
+      for (const match of matches) {
+        const params = match(pathname)
+        if (params) return params
+      }
+      return false
+    }
+  }
+
   const keys = []
-  const pattern = Array.isArray(path) ? path.map(copyPattern) : copyPattern(path)
-  const regex = compile(pattern, keys, { sensitive: false, strict: false, end: false })
+  const regex = path instanceof RegExp
+    ? new RegExp(path)
+    : compile(path, keys, { sensitive: false, strict: false, end: false })
   return pathname => {
     regex.lastIndex = 0
     const captures = regex.exec(pathname)
     if (!captures) return false
     const params = {}
-    keys.forEach((key, index) => {
-      const raw = captures[index + 1]
-      if (!raw) return
+    for (let i = 1; i < captures.length; i++) {
+      const raw = captures[i]
+      if (!raw) continue
+      const key = keys[i - 1]
       let decoded
       try {
         decoded = decodeURIComponent(raw)
@@ -38,8 +50,8 @@ function createMatcher (path) {
           status: 400, statusCode: 400, expose: true
         })
       }
-      params[key.name] = key.repeat ? decoded.split(key.delimiter) : decoded
-    })
+      params[key ? key.name : i - 1] = key && key.repeat ? decoded.split(key.delimiter) : decoded
+    }
     return params
   }
 }
