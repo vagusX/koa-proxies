@@ -150,6 +150,29 @@ describe('WebSocket upgrades', () => {
     assert.deepStrictEqual(errors, ['observer'])
   })
 
+  it('contains a rejected async wsError after a failed open', async () => {
+    let closed
+    const done = new Promise(resolve => { closed = resolve })
+    const errors = []
+    const route = proxy('/', {
+      ws: true,
+      target,
+      events: {
+        wsOpen () { throw new Error('open failed') },
+        async wsError (error) {
+          errors.push(error.message)
+          throw new Error('observer failed')
+        },
+        wsClose: () => closed()
+      }
+    })
+    server = await startServer()
+    server.on('upgrade', route.upgrade)
+    connect('/').on('error', () => {})
+    await done
+    assert.deepStrictEqual(errors, ['open failed'])
+  })
+
   it('rejects unauthorized upgrades before calling the proxy', async () => {
     const ws = sinon.spy(proxy.proxy, 'ws')
     const route = proxy('/', async (params, ctx) => { ctx.throw(403) })

@@ -74,14 +74,16 @@ module.exports = function createUpgrades (proxy, errorStatus) {
         state.failed = true
         const hook = state.events && state.events.wsError
         try {
-          if (typeof hook === 'function') hook(error, req, socket)
+          if (typeof hook === 'function') {
+            Promise.resolve(hook(error, req, socket)).catch(() => socket.destroy())
+          }
         } catch (err) {
           return socket.destroy()
         }
         // Never append an HTTP response to an established tunnel.
         if (state.started) return socket.destroy()
-        const status = error.status
-        rejectUpgrade(socket, Number.isInteger(status) && status >= 400 && status < 500 ? status : errorStatus(error))
+        const status = error && error.status
+        rejectUpgrade(socket, Number.isInteger(status) && status >= 400 && status < 500 ? status : errorStatus(error || {}))
       }
 
       try {
