@@ -14,7 +14,7 @@
     "test": "nyc mocha",
     "coverage": "nyc report --reporter=lcov --reporter=html",
     "ci": "npm run lint && npm test && npm run coverage",
-    "lint": "eslint index.js upgrade.js test/",
+    "lint": "eslint \"*.js\" --ignore-pattern \"*.config.js\" test/",
     "version": "standard-version",
     "pub": "npm run version && npm publish",
     "test:types": "npm --prefix test/types test"
